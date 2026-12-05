@@ -1,0 +1,1913 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nainital Winter Trip Planner · Jan 4–7, 2027</title>
+  <script>
+    function handleImgFallback(el) {
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    }
+    window.handleImgFallback = handleImgFallback;
+    globalThis.handleImgFallback = handleImgFallback;
+    window.addEventListener("error", function (e) {
+      if (e && e.target && e.target.tagName === "IMG") {
+        handleImgFallback(e.target);
+      }
+    }, true);
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    if (window.tailwind) {
+      window.tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+              display: ["Plus Jakarta Sans", "Inter", "sans-serif"],
+              mono: ["JetBrains Mono", "ui-monospace", "monospace"]
+            }
+          }
+        }
+      };
+    }
+  </script>
+
+  <style>
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .safe-pb { padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px)); }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up { animation: fadeUp 0.22s ease-out both; }
+  </style>
+</head>
+<body class="bg-[#F8FAFC] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100 font-sans antialiased selection:bg-teal-600 selection:text-white transition-colors duration-200">
+
+  <!-- TOP COMPACT STICKY HEADER -->
+  <header class="sticky top-0 z-30 bg-white/85 dark:bg-[#111827]/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+    <div class="max-w-4xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <!-- Brand / Title -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-[#0F766E] text-white flex items-center justify-center shrink-0 shadow-sm">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <h1 class="text-sm sm:text-base font-extrabold tracking-tight truncate">Nainital ’27</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-teal-50 text-[#0F766E] dark:bg-teal-950/80 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800">Jan 4–7</span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">4 Cousins · Dehradun Loop</p>
+        </div>
+      </div>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Live Sync Status Pill -->
+        <button onclick="switchTab('sync')" id="syncHeaderPill" title="Open Sync & Share" class="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-teal-500 transition">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-teal-500"></span>
+          <span id="syncLabel" class="hidden xs:inline sm:inline">Offline Ready</span>
+        </button>
+
+        <!-- Active Cousin Switcher -->
+        <div class="relative">
+          <button onclick="toggleCousinMenu()" id="cousinSwitcherBtn" class="h-9 px-2.5 rounded-xl bg-teal-50 dark:bg-teal-950/70 border border-teal-200 dark:border-teal-800 text-[#0F766E] dark:text-teal-300 flex items-center gap-1.5 text-xs font-bold">
+            <span id="activeCousinAvatar" class="w-5 h-5 rounded-full bg-[#0F766E] text-white text-[10px] flex items-center justify-center font-mono">M</span>
+            <span id="activeCousinName" class="max-w-[68px] truncate">Mohit</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div id="cousinMenu" class="hidden absolute right-0 mt-1.5 w-52 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 shadow-xl p-1.5 z-50">
+            <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Active Cousin</div>
+            <div id="cousinMenuList" class="space-y-1"></div>
+            <button onclick="renameActiveCousin()" class="mt-1 w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              Rename Current Profile
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick Calls Button -->
+        <button onclick="openQuickCallsModal()" aria-label="Quick Calls" title="Emergency & Booking Calls" class="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        </button>
+
+        <!-- Dark Mode Toggle -->
+        <button onclick="toggleDarkMode()" aria-label="Toggle Dark Mode" title="Toggle Theme" class="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+          <svg id="themeIconSun" class="hidden dark:block" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg id="themeIconMoon" class="block dark:hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Desktop Top Tab Bar -->
+    <nav class="hidden md:block border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-[#0B1120]/60">
+      <div class="max-w-4xl mx-auto px-5 flex items-center gap-2 h-11" id="desktopNav"></div>
+    </nav>
+  </header>
+
+  <!-- MAIN CONTENT AREA -->
+  <main class="max-w-4xl mx-auto px-3 sm:px-5 pt-4 safe-pb">
+    <section id="tab-plan" class="space-y-4"></section>
+    <section id="tab-wiki" class="hidden space-y-4"></section>
+    <section id="tab-notes" class="hidden space-y-4"></section>
+    <section id="tab-budget" class="hidden space-y-4"></section>
+    <section id="tab-sync" class="hidden space-y-4"></section>
+  </main>
+
+  <!-- STICKY BOTTOM MOBILE NAVIGATION BAR -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 safe-bottom">
+    <div class="grid grid-cols-5 h-16 px-1" id="mobileNav"></div>
+  </nav>
+
+  <!-- DETAIL MODAL / MOBILE BOTTOM SHEET -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this) closeModal('detailModal')">
+    <div class="w-full sm:max-w-lg max-h-[90vh] bg-white dark:bg-[#111827] rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-fade-up">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Verified Place Intel</span>
+        <button onclick="closeModal('detailModal')" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div id="detailModalBody" class="p-4 sm:p-5 overflow-y-auto space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- SMART SWAP / ADD STOP DRAWER -->
+  <div id="swapModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this) closeModal('swapModal')">
+    <div class="w-full sm:max-w-xl max-h-[90vh] bg-white dark:bg-[#111827] rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-fade-up">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <div>
+          <h3 id="swapModalTitle" class="text-sm font-extrabold">Swap or Add Stop</h3>
+          <p id="swapModalSub" class="text-[11px] text-slate-500 dark:text-slate-400">Closure-checked against selected day</p>
+        </div>
+        <button onclick="closeModal('swapModal')" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-3 sm:p-4 border-b border-slate-100 dark:border-slate-800 space-y-2.5 shrink-0">
+        <input id="swapSearchInput" type="text" oninput="renderSwapList()" placeholder="Search 66 verified places, cafes, treks..." class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:border-[#0F766E]" />
+        <div id="swapCatChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+      </div>
+      <div id="swapModalList" class="p-3 sm:p-4 overflow-y-auto space-y-2.5"></div>
+    </div>
+  </div>
+
+  <!-- QUICK CALLS DIRECTORY MODAL -->
+  <div id="callsModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this) closeModal('callsModal')">
+    <div class="w-full sm:max-w-lg max-h-[88vh] bg-white dark:bg-[#111827] rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-fade-up">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-sm font-extrabold">1-Tap Nainital Quick Calls</h3>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Emergency, cabs, fuel & pre-booking numbers</p>
+        </div>
+        <button onclick="closeModal('callsModal')" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div id="callsModalBody" class="p-4 overflow-y-auto space-y-2.5"></div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="hidden fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold shadow-xl border border-slate-700/50 dark:border-slate-200 whitespace-nowrap"></div>
+
+  <script>
+    // =========================================================================
+    // 1. CONFIGURATION & STORAGE KEYS
+    // =========================================================================
+    const STORAGE_KEY = "nainital_2027_master_v1";
+    const THEME_KEY = "nainital_2027_theme";
+    // Paste your deployed Google Apps Script Web App URL below before pushing to GitHub Pages so all 4 cousins sync automatically:
+    const DEFAULT_SHEET_WEBAPP_URL = "";
+
+    // =========================================================================
+    // 2. INLINE SVG ICON LIBRARY (ZERO EXTERNAL ICON FONT DEPENDENCIES)
+    // =========================================================================
+    const ICONS = {
+      calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+      compass: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
+      message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+      wallet: '<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>',
+      cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+      snow: '<line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/>',
+      clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+      pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+      alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+      check: '<polyline points="20 6 9 17 4 12"/>',
+      swap: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+      plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+      trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+      phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+      external: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+      thumbUp: '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2h0a3.13 3.13 0 0 1 3 3.88Z"/>',
+      thumbDown: '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22h0a3.13 3.13 0 0 1-3-3.88Z"/>',
+      copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+      share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+      refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+      info: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
+      up: '<polyline points="18 15 12 9 6 15"/>',
+      down: '<polyline points="6 9 12 15 18 9"/>'
+    };
+
+    function icon(name, size = 16, cls = "") {
+      const path = ICONS[name] || ICONS.compass;
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" class="inline-block shrink-0 ${cls}">${path}</svg>`;
+    }
+
+    function esc(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // =========================================================================
+    // 3. ZERO-BROKEN-IMAGE ENGINE: 12-SCENE EDITORIAL SVGS + QUEUED WIKIMEDIA PHOTOS
+    // =========================================================================
+    let svgUid = 0;
+
+    function getSceneType(place) {
+      if (!place) return "peaks";
+      const id = place.id || "";
+      const cat = (place.cat || "").toLowerCase();
+      if (id.includes("aries")) return "stargazing";
+      if (id.includes("paragliding")) return "adventure";
+      if (id.includes("zoo") || id.includes("butterfly") || id.includes("kilbury") || id.includes("pangot")) return "wildlife";
+      if (cat === "temple" || id.includes("temple") || id.includes("kainchi") || id.includes("hanuman") || id.includes("monastery") || id.includes("st_john")) return "temple";
+      if (cat === "nature" || id.includes("lake") || id.includes("bhimtal") || id.includes("sattal") || id.includes("naukuchia") || id.includes("khurpatal") || id.includes("sariyatal") || id.includes("waterfall")) return "lake";
+      if (cat === "cafe" || id.includes("cafe") || id.includes("sakleys") || id.includes("chocolate") || id.includes("bakers") || id.includes("thf")) return "cafe";
+      if (cat === "food" || id.includes("momo") || id.includes("anupam") || id.includes("zooby") || id.includes("machan") || id.includes("embassy") || id.includes("shiva") || id.includes("zen") || id.includes("beracah") || id.includes("sweets") || id.includes("tib_eat")) return "food";
+      if (cat === "trek" || id.includes("peak") || id.includes("tiffin") || id.includes("lands_end") || id.includes("lovers") || id.includes("camels")) return "trek";
+      if (cat === "walk" || cat === "market" || id.includes("mall") || id.includes("thandi") || id.includes("bazar") || id.includes("store")) return "walk";
+      if (cat === "heritage" || cat === "stay" || id.includes("raj_bhawan") || id.includes("boathouse") || id.includes("stay") || id.includes("hotel")) return "heritage";
+      if (cat === "essential" || id.includes("hospital") || id.includes("medical") || id.includes("fuel") || id.includes("atm") || id.includes("taxi") || id.includes("drive") || id.includes("return")) return "essential";
+      return "peaks";
+    }
+
+    function buildEditorialSvg(scene) {
+      const id = ++svgUid;
+      const themes = {
+        lake: {
+          c1: "#0F766E", c2: "#0369A1", c3: "#0B1120",
+          art: `<circle cx="155" cy="36" r="14" fill="#FDE68A" opacity="0.85"/>
+                <path d="M0 78 L45 42 L95 72 L145 35 L200 76 L200 120 L0 120 Z" fill="#0F172A" opacity="0.55"/>
+                <rect x="0" y="76" width="200" height="44" fill="#0284C7" opacity="0.45"/>
+                <path d="M55 86 Q80 92 105 86 L98 94 L62 94 Z" fill="#F8FAFC"/>
+                <line x1="80" y1="70" x2="80" y2="86" stroke="#F8FAFC" stroke-width="2"/>
+                <path d="M18 102 Q60 98 102 102 T185 102" stroke="#BAE6FD" stroke-width="1.6" fill="none" opacity="0.7"/>`
+        },
+        temple: {
+          c1: "#B45309", c2: "#7C2D12", c3: "#1E1B4B",
+          art: `<circle cx="100" cy="44" r="24" fill="#FBBF24" opacity="0.28"/>
+                <path d="M0 95 L55 58 L145 58 L200 95 L200 120 L0 120 Z" fill="#0F172A" opacity="0.5"/>
+                <path d="M72 95 L72 64 L100 36 L128 64 L128 95 Z" fill="#F59E0B"/>
+                <path d="M84 95 L84 72 L100 54 L116 72 L116 95 Z" fill="#FEF3C7"/>
+                <line x1="100" y1="24" x2="100" y2="36" stroke="#FDE68A" stroke-width="2.2"/>
+                <circle cx="100" cy="23" r="3" fill="#FDE68A"/>`
+        },
+        peaks: {
+          c1: "#0284C7", c2: "#1E3A8A", c3: "#0F172A",
+          art: `<circle cx="162" cy="30" r="11" fill="#FEF08A" opacity="0.9"/>
+                <path d="M0 95 L48 34 L88 76 L132 24 L200 95 L200 120 L0 120 Z" fill="#334155"/>
+                <path d="M48 34 L36 50 L48 46 L59 52 Z" fill="#F8FAFC"/>
+                <path d="M132 24 L116 45 L131 40 L146 47 Z" fill="#F8FAFC"/>
+                <path d="M0 102 Q55 86 115 98 T200 92 L200 120 L0 120 Z" fill="#0F766E" opacity="0.85"/>`
+        },
+        trek: {
+          c1: "#047857", c2: "#065F46", c3: "#0F172A",
+          art: `<path d="M0 95 L65 30 L125 82 L170 42 L200 75 L200 120 L0 120 Z" fill="#064E3B"/>
+                <path d="M65 30 L53 46 L66 42 L76 48 Z" fill="#ECFDF5"/>
+                <path d="M40 120 Q85 98 78 82 T112 60" stroke="#FDE68A" stroke-width="2.5" stroke-dasharray="5 4" fill="none"/>
+                <polygon points="28,96 36,74 44,96" fill="#10B981"/><polygon points="154,98 164,72 174,98" fill="#10B981"/>`
+        },
+        wildlife: {
+          c1: "#15803D", c2: "#14532D", c3: "#0F172A",
+          art: `<polygon points="32,102 46,56 60,102" fill="#22C55E" opacity="0.75"/>
+                <polygon points="56,105 74,46 92,105" fill="#16A34A"/>
+                <polygon points="142,104 158,52 174,104" fill="#22C55E" opacity="0.8"/>
+                <path d="M96 42 Q112 30 128 40 Q114 42 108 48 Z" fill="#FDE047"/>
+                <rect x="0" y="98" width="200" height="22" fill="#052E16"/>`
+        },
+        cafe: {
+          c1: "#9A3412", c2: "#78350F", c3: "#1C1917",
+          art: `<rect x="66" y="58" width="56" height="36" rx="10" fill="#FEF3C7"/>
+                <path d="M122 65 Q136 65 136 76 Q136 87 122 87" stroke="#FEF3C7" stroke-width="4" fill="none"/>
+                <ellipse cx="94" cy="58" rx="28" ry="6" fill="#92400E"/>
+                <path d="M84 44 Q80 35 86 28 M96 42 Q92 33 98 26 M108 44 Q104 35 110 28" stroke="#FDE68A" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+                <rect x="44" y="96" width="112" height="6" rx="3" fill="#D97706"/>`
+        },
+        food: {
+          c1: "#C2410C", c2: "#991B1B", c3: "#1F2937",
+          art: `<ellipse cx="100" cy="84" rx="54" ry="16" fill="#F8FAFC"/>
+                <ellipse cx="100" cy="81" rx="44" ry="11" fill="#F59E0B"/>
+                <circle cx="84" cy="78" r="8" fill="#FEF3C7"/><circle cx="100" cy="76" r="9" fill="#FEF3C7"/><circle cx="116" cy="78" r="8" fill="#FEF3C7"/>
+                <path d="M88 54 Q85 45 90 38 M104 52 Q101 43 106 36" stroke="#FED7AA" stroke-width="2.2" stroke-linecap="round" fill="none"/>`
+        },
+        walk: {
+          c1: "#0F766E", c2: "#115E59", c3: "#1E293B",
+          art: `<line x1="48" y1="36" x2="48" y2="104" stroke="#FDE68A" stroke-width="2.5"/>
+                <circle cx="48" cy="34" r="6" fill="#FEF08A"/>
+                <line x1="152" y1="36" x2="152" y2="104" stroke="#FDE68A" stroke-width="2.5"/>
+                <circle cx="152" cy="34" r="6" fill="#FEF08A"/>
+                <path d="M15 104 L185 104" stroke="#94A3B8" stroke-width="3"/>
+                <path d="M68 88 L86 64 L104 82 L124 58 L142 88 Z" fill="#14B8A6" opacity="0.5"/>`
+        },
+        heritage: {
+          c1: "#4338CA", c2: "#312E81", c3: "#0F172A",
+          art: `<rect x="46" y="54" width="108" height="48" rx="4" fill="#E0E7FF"/>
+                <polygon points="40,54 100,26 160,54" fill="#6366F1"/>
+                <rect x="64" y="66" width="16" height="22" rx="8" fill="#312E81"/>
+                <rect x="92" y="66" width="16" height="36" rx="8" fill="#312E81"/>
+                <rect x="120" y="66" width="16" height="22" rx="8" fill="#312E81"/>`
+        },
+        stargazing: {
+          c1: "#1E1B4B", c2: "#312E81", c3: "#020617",
+          art: `<circle cx="42" cy="28" r="1.8" fill="#FFF"/><circle cx="78" cy="20" r="2.2" fill="#FDE047"/><circle cx="148" cy="26" r="1.8" fill="#FFF"/><circle cx="170" cy="44" r="2" fill="#BAE6FD"/>
+                <path d="M126 24 A12 12 0 1 0 138 38 A9 9 0 1 1 126 24 Z" fill="#FEF08A"/>
+                <path d="M68 96 L100 66 L132 96 Z" fill="#6366F1"/>
+                <path d="M82 66 A18 18 0 0 1 118 66 Z" fill="#E0E7FF"/>
+                <line x1="112" y1="54" x2="132" y2="38" stroke="#F8FAFC" stroke-width="3"/>`
+        },
+        adventure: {
+          c1: "#0369A1", c2: "#0F766E", c3: "#0F172A",
+          art: `<path d="M58 42 Q100 14 142 42 Q100 34 58 42 Z" fill="#F97316"/>
+                <line x1="66" y1="41" x2="96" y2="66" stroke="#E2E8F0" stroke-width="1.4"/>
+                <line x1="134" y1="41" x2="104" y2="66" stroke="#E2E8F0" stroke-width="1.4"/>
+                <circle cx="100" cy="68" r="4" fill="#F8FAFC"/>
+                <path d="M0 102 L65 72 L125 94 L200 68 L200 120 L0 120 Z" fill="#0F172A" opacity="0.65"/>`
+        },
+        essential: {
+          c1: "#334155", c2: "#0F766E", c3: "#0F172A",
+          art: `<rect x="74" y="34" width="52" height="52" rx="14" fill="#F8FAFC"/>
+                <rect x="95" y="46" width="10" height="28" rx="3" fill="#0F766E"/>
+                <rect x="86" y="55" width="28" height="10" rx="3" fill="#0F766E"/>
+                <path d="M24 98 L176 98" stroke="#5EEAD4" stroke-width="2" stroke-dasharray="6 4"/>`
+        }
+      };
+      const t = themes[scene] || themes.peaks;
+      return `<svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice" class="w-full h-full block">
+        <defs>
+          <linearGradient id="g_${id}" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${t.c1}"/>
+            <stop offset="55%" stop-color="${t.c2}"/>
+            <stop offset="100%" stop-color="${t.c3}"/>
+          </linearGradient>
+        </defs>
+        <rect width="200" height="120" fill="url(#g_${id})"/>
+        ${t.art}
+      </svg>`;
+    }
+
+    // Verified exact-case Wikimedia Commons photographs + honest Photo Context captions
+    const PHOTO_MAP = {
+      naini_lake:          { file: "Boating_scene_nainital.jpg", ctx: "Location Photo · Rowboats on Naini Lake" },
+      naina_devi:          { file: "Naina_devi_temple_at_Nainital.jpg", ctx: "Location Photo · Maa Naina Devi Temple" },
+      mall_road:           { file: "Nainital,_Mall_Road.jpg", ctx: "Location Photo · Mall Road Promenade" },
+      snow_view:           { file: "Nainital_Snow_View_Point_2024.jpg", ctx: "Location Photo · Snow View Point" },
+      zoo:                 { file: "Red_Panda_in_Nainital_Zoo_India.jpg", ctx: "Location Photo · Red Panda at Nainital Zoo" },
+      tiffin_top:          { file: "Tiffin-top_Nainital.jpg", ctx: "Location Photo · Dorothy's Seat, Tiffin Top" },
+      naina_peak:          { file: "Naina_peak_Nainital.JPG", ctx: "Location Photo · Naina Peak (Cheena Peak)" },
+      eco_caves:           { file: "Nainital_view_from_top.jpg", ctx: "Representative Hilltop & Garden View" },
+      pangot:              { file: "Pangot.jpg", ctx: "Location Photo · Pangot Oak & Pine Hamlet" },
+      kainchi_dham:        { file: "Early_morning_Glimpse_of_Kainchi_Dham_Nainital_2023.jpg", ctx: "Location Photo · Shree Kainchi Dham Ashram" },
+      bhimtal:             { file: "Bhimtal_lake_-_Uttarakhand.jpg", ctx: "Location Photo · Bhimtal Lake & Island" },
+      himalaya_darshan:    { file: "Himalaya_view_from_Nainital.jpg", ctx: "Location Photo · Himalayan Range from Kilbury Rd" },
+      camels_back:         { file: "Nainital_hills.jpg", ctx: "Representative Kilbury Pine Ridge" },
+      hanuman_garhi:       { file: "Hanuman_Garh_Nainital.jpg", ctx: "Location Photo · Hanuman Garhi Temple" },
+      raj_bhawan:          { file: "Governor_House,_Nainital,_Uttarakhand,_India.jpg", ctx: "Location Photo · Lok Bhavan / Raj Bhawan" },
+      st_john:             { file: "St_John_in_the_Wilderness_Church,_Sukhatal,_Mallital,_Nainital,_Uttarakhand,_India.jpg", ctx: "Location Photo · 1846 St. John Church" },
+      sattal:              { file: "SatTal.jpg", ctx: "Location Photo · Sattal Forest Lakes" },
+      naukuchiatal:        { file: "Naukuchiatal,Uttarakhand.jpg", ctx: "Location Photo · Nine-Cornered Naukuchiatal" },
+      sariyatal:           { file: "Sariyatal_Nainital.jpg", ctx: "Location Photo · Sariyatal Botanical Valley" },
+      ghorakhal_temple:    { file: "Ghorakhal_temple.jpg", ctx: "Location Photo · Golu Devta Temple, Ghorakhal" },
+      mukteshwar:          { file: "Chauli_Ki_Jali,_Mukteshwar.jpg", ctx: "Location Photo · Chauli Ki Jali Cliffs" },
+      khurpatal:           { file: "Khurpatal,_Nainital.jpg", ctx: "Location Photo · Emerald Khurpatal Lake" },
+      thandi_sadak:        { file: "Thandi_Sadak_Nainital.jpg", ctx: "Location Photo · Shaded Thandi Sadak Walk" },
+      tibetan_monastery:   { file: "Nyingmapa_Buddhist_Monastery_Nainital.jpg", ctx: "Location Photo · Nyingmapa Monastery" },
+      boathouse_club:      { file: "Nainital_Boat_House_Club.jpg", ctx: "Location Photo · 1890 Boat House Club" },
+      anupam:              { file: "Indian_Thali.jpg", ctx: "Representative Kumaoni & North Indian Thali" },
+      sonam_momos:         { file: "Veg_Boiled_Momos.JPG", ctx: "Representative Steamed Tibetan Momos" },
+      tamang_momos:        { file: "Veg_Boiled_Momos.JPG", ctx: "Representative Steamed Tibetan Momos" },
+      tib_eat:             { file: "Thukpa.jpg", ctx: "Representative Tibetan Thukpa (Closed Alert)" },
+      thf_lakehouse:       { file: "Latte_art.jpg", ctx: "Representative Specialty Coffee & Bakery" },
+      luckies_cafe:        { file: "Latte_art.jpg", ctx: "Representative Morning Coffee & Bakehouse" },
+      cafe_chica:          { file: "Latte_art.jpg", ctx: "Representative Heritage Garden Cafe" },
+      iheart_cafe:         { file: "Latte_art.jpg", ctx: "Representative Bhimtal Brunch Cafe" },
+      cafe_lakeside:       { file: "Latte_art.jpg", ctx: "Representative Lakeside Cafe" },
+      simz_cafe:           { file: "Latte_art.jpg", ctx: "Representative Thandi Sadak Cafe" },
+      firangi_cafe:        { file: "Latte_art.jpg", ctx: "Representative Highway Cafe Stop" },
+      rosies_cafe:         { file: "Latte_art.jpg", ctx: "Representative Mangoli Valley Cafe" },
+      cafe_de_mall:        { file: "Latte_art.jpg", ctx: "Representative Mall Road Coffee Stop" },
+      eeja_pangot:         { file: "Latte_art.jpg", ctx: "Representative Pangot Village Cafe" },
+      sakleys:             { file: "Carrot_cake.jpg", ctx: "Representative 1944 Pastry & Carrot Cake" },
+      bakers_hut:          { file: "Carrot_cake.jpg", ctx: "Representative Bakery (Closed Alert)" },
+      mamus_sweets:        { file: "Carrot_cake.jpg", ctx: "Representative Kumaoni Sweets & Bakery" },
+      chocolate_room:      { file: "Hot_chocolate.jpg", ctx: "Representative Hot Chocolate & Fondue" },
+      zoobys:              { file: "Chicken_Biryani.jpg", ctx: "Representative Mughlai & Biryani Dining" },
+      machan:              { file: "Chicken_Biryani.jpg", ctx: "Representative Mall Road Multi-Cuisine" },
+      embassy_mall:        { file: "Chicken_Biryani.jpg", ctx: "Representative 1964 Mall Road Diner" },
+      shiva_restaurant:    { file: "Indian_Thali.jpg", ctx: "Representative Pure-Veg Kumaoni Thali" },
+      giannis_mall:        { file: "Indian_Thali.jpg", ctx: "Representative Pure-Veg Family Meal" },
+      zen_yum_cha:         { file: "Thukpa.jpg", ctx: "Representative Pan-Asian & Dim Sum" },
+      beracah_kitchen:     { file: "Thukpa.jpg", ctx: "Representative Himalayan Thukpa & Momos" },
+      lake_hill_naukuchia: { file: "Naukuchiatal,Uttarakhand.jpg", ctx: "Naukuchiatal Lakeside Dining View" },
+      aries_observatory:   { file: "Night_sky_stars.jpg", ctx: "Representative Himalayan Stargazing" },
+      paragliding_bhimtal: { file: "Paragliding_in_India.jpg", ctx: "Representative Tandem Paragliding" },
+      tibetan_market:      { file: "Nainital,_Mall_Road.jpg", ctx: "Mallital Bazaar Reference" },
+      bara_bazar:          { file: "Nainital,_Mall_Road.jpg", ctx: "Historic Bara Bazar Reference" },
+      pahari_store_candles:{ file: "Nainital,_Mall_Road.jpg", ctx: "Mallital Souvenir & Candle Reference" },
+      bhowali_market:      { file: "Early_morning_Glimpse_of_Kainchi_Dham_Nainital_2023.jpg", ctx: "Bhowali–Kainchi Corridor View" },
+      woodland_waterfall:  { file: "Sariyatal_Nainital.jpg", ctx: "Sariyatal Waterfall Corridor View" },
+      butterfly_bhimtal:   { file: "Bhimtal_lake_-_Uttarakhand.jpg", ctx: "Bhimtal June Estate Corridor View" },
+      lands_end:           { file: "Khurpatal,_Nainital.jpg", ctx: "Khurpatal Valley View from Bara Pathar" },
+      lovers_point:        { file: "Khurpatal,_Nainital.jpg", ctx: "Bara Pathar Ridge View" },
+      kilbury_sanctuary:   { file: "Pangot.jpg", ctx: "Kilbury–Pangot Forest Reserve View" },
+      stay_classic:        { file: "Nainital,_Mall_Road.jpg", ctx: "Mall Road Lakefront Stay Zone" },
+      stay_shervani:       { file: "Nainital_view_from_top.jpg", ctx: "Ayarpatta / Mallital Stay Zone" },
+      stay_fern_bhimtal:   { file: "Bhimtal_lake_-_Uttarakhand.jpg", ctx: "Bhimtal Hillside Stay Zone" },
+      bd_pandey_hospital:  { file: "Nainital,_Mall_Road.jpg", ctx: "Mallital Town Emergency Reference" },
+      kumaun_medical:      { file: "Nainital,_Mall_Road.jpg", ctx: "Mallital Pharmacy Reference" },
+      fuel_tallital:       { file: "Boating_scene_nainital.jpg", ctx: "Tallital Entry Fuel Reference" },
+      atm_sbi_mallital:    { file: "Nainital,_Mall_Road.jpg", ctx: "Mall Road Bank & ATM Reference" },
+      taxi_tallital:       { file: "Boating_scene_nainital.jpg", ctx: "Tallital Cab Hub Reference" },
+      dehradun_drive:      { file: "Nainital_hills.jpg", ctx: "Dehradun–Nainital Hill Drive" },
+      hotel_base:          { file: "Nainital,_Mall_Road.jpg", ctx: "Mallital Base Check-In" },
+      dehradun_return:     { file: "Bhimtal_lake_-_Uttarakhand.jpg", ctx: "Bhimtal–Dehradun Return Route" }
+    };
+
+    const photoStatusCache = {}; // url -> 'loaded' | 'failed'
+    const photoQueue = [];
+    let activePhotoLoads = 0;
+
+    function getWikimediaUrl(placeId) {
+      const entry = PHOTO_MAP[placeId] || { file: "Nainital,_Mall_Road.jpg" };
+      return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(entry.file)}?width=800`;
+    }
+
+    function queuePhotoHydration(imgEl) {
+      const url = imgEl.dataset.src;
+      if (!url) return;
+      if (photoStatusCache[url] === "loaded") {
+        imgEl.src = url;
+        imgEl.classList.remove("opacity-0");
+        imgEl.classList.add("opacity-100");
+        return;
+      }
+      if (photoStatusCache[url] === "failed") {
+        imgEl.remove();
+        return;
+      }
+      photoQueue.push(imgEl);
+      pumpPhotoQueue();
+    }
+
+    function pumpPhotoQueue() {
+      while (activePhotoLoads < 3 && photoQueue.length > 0) {
+        const imgEl = photoQueue.shift();
+        if (!imgEl || !imgEl.isConnected) continue;
+        const url = imgEl.dataset.src;
+        if (photoStatusCache[url] === "loaded") {
+          imgEl.src = url;
+          imgEl.classList.remove("opacity-0");
+          imgEl.classList.add("opacity-100");
+          continue;
+        }
+        if (photoStatusCache[url] === "failed") {
+          imgEl.remove();
+          continue;
+        }
+        activePhotoLoads++;
+        const loader = new Image();
+        loader.referrerPolicy = "no-referrer";
+        loader.onload = () => {
+          activePhotoLoads--;
+          photoStatusCache[url] = "loaded";
+          document.querySelectorAll(`img[data-src="${url}"]`).forEach(el => {
+            el.src = url;
+            el.classList.remove("opacity-0");
+            el.classList.add("opacity-100");
+          });
+          pumpPhotoQueue();
+        };
+        loader.onerror = () => {
+          activePhotoLoads--;
+          photoStatusCache[url] = "failed";
+          document.querySelectorAll(`img[data-src="${url}"]`).forEach(el => el.remove());
+          pumpPhotoQueue();
+        };
+        loader.src = url;
+      }
+    }
+
+    function hydrateAllVisiblePhotos() {
+      document.querySelectorAll("img[data-src]").forEach(queuePhotoHydration);
+    }
+
+    function renderArtwork(place, cls = "w-20 h-20 rounded-xl", showContextTag = false, showPhotoCtxBadge = false) {
+      const scene = getSceneType(place);
+      const entry = PHOTO_MAP[place.id] || { file: "Nainital,_Mall_Road.jpg", ctx: "Nainital View" };
+      const url = getWikimediaUrl(place.id);
+      const topCtxBadge = showPhotoCtxBadge
+        ? `<div class="absolute top-2.5 left-2.5 z-10 pointer-events-none">
+             <span class="px-2.5 py-1 rounded-full bg-slate-950/75 text-white text-[10px] font-semibold backdrop-blur-sm border border-white/15">${esc(entry.ctx)}</span>
+           </div>`
+        : "";
+      const tag = showContextTag
+        ? `<div class="absolute bottom-2 left-2 right-2 z-10 flex items-center justify-between gap-1 pointer-events-none">
+             <span class="px-2 py-0.5 rounded-md bg-slate-950/75 text-white text-[10px] font-semibold backdrop-blur-sm truncate">${esc(place.zone)} • ${esc(place.cat)}</span>
+             ${place.rating ? `<span class="px-1.5 py-0.5 rounded-md bg-slate-950/75 text-amber-300 font-mono text-[10px] font-bold shrink-0">★ ${place.rating}</span>` : ""}
+           </div>`
+        : "";
+      // Zero inline onerror attribute — safe in all sandboxed iframes
+      return `<div class="relative overflow-hidden shrink-0 ${cls} bg-slate-900 select-none">
+        <div class="absolute inset-0">${buildEditorialSvg(scene)}</div>
+        <img data-src="${url}" alt="${esc(place.name)}" referrerpolicy="no-referrer" class="absolute inset-0 w-full h-full object-cover opacity-0 transition-opacity duration-300" />
+        ${topCtxBadge}${tag}
+      </div>`;
+    }
+
+    // =========================================================================
+    // 4. COMPLETE VERIFIED DATASET (ALL 63 WIKI PLACES + 3 LOGISTICS STOPS)
+    // =========================================================================
+    const WIKI_PLACES = [
+      { id: "naini_lake", name: "Naini Lake Boating", cat: "Nature", zone: "Mallital", rating: 4.7, closedDay: "None", hours: "6:00 AM–6:00 PM (Winter boats ~5:00 PM)", cost: 160, phone: "0135-2559898", address: "Mallital / Tallital Boat Stand, Nainital", status: "Verified", notes: "Full-round rowboat ₹420–₹500/boat (~₹125–₹160/pp split 4 ways); half-round ₹320; paddle boat ₹210/hr." },
+      { id: "naina_devi", name: "Maa Naina Devi Temple", cat: "Temple", zone: "Mallital", rating: 4.8, closedDay: "None", hours: "6:00 AM–10:00 PM daily", cost: 0, phone: "05942-235001", address: "North Shore Naini Lake, Mallital", status: "Verified", notes: "Shakti Peeth rebuilt after 1880 landslide; free entry; wear thick socks on freezing stone courtyard." },
+      { id: "mall_road", name: "Mall Road (G.B. Pant Marg)", cat: "Walk", zone: "Mallital", rating: 4.6, closedDay: "None", hours: "24h (Vehicles banned 6:00 PM–9:00 PM)", cost: 0, phone: "", address: "Mallital to Tallital Lakefront", status: "Conflict Flagged", notes: "Evening vehicle ban 6–9 PM (May–Oct extended 4–10 PM); shops shut ~9:00–9:30 PM in January." },
+      { id: "snow_view", name: "Snow View Point & Aerial Ropeway", cat: "Sightseeing", zone: "Mallital", rating: 4.4, closedDay: "None", hours: "Ropeway 10:00 AM–4:00 PM (Winter)", cost: 300, phone: "05942-235772", address: "Poplar Estate, Mallital", status: "Conflict Flagged", notes: "Official RT ₹300 Adult / ₹200 Child (some visitors report ₹390 w/ taxes); crisp Nanda Devi views before noon." },
+      { id: "zoo", name: "G.B. Pant High Altitude Zoo", cat: "Sightseeing", zone: "Tallital", rating: 4.4, closedDay: "Thu", hours: "10:00 AM–4:30 PM (Closed Thursdays)", cost: 150, phone: "05942-237927", address: "Sher Ka Danda Hill, Tallital", status: "Verified", notes: "CLOSED THURSDAYS! Adult ₹150, Child ₹75; ₹188 combo includes Botanical Garden & Waterfall; shuttle from India Hotel." },
+      { id: "tiffin_top", name: "Tiffin Top (Dorothy's Seat)", cat: "Trek", zone: "Ayarpatta", rating: 4.4, closedDay: "None", hours: "8:00 AM–5:30 PM daily", cost: 50, phone: "", address: "Ayarpatta Hill (4 km from Mallital)", status: "Verified", notes: "₹50 Forest Dept fee; ~1.5 km uphill walk via Sherwood College; skip Bara Pathar mule route." },
+      { id: "naina_peak", name: "Naina Peak (Cheena Peak)", cat: "Trek", zone: "Kilbury Rd", rating: 4.6, closedDay: "None", hours: "6:00 AM–5:00 PM (Weather permitting)", cost: 50, phone: "", address: "Highest point (2,615m), 6 km from Mallital", status: "Verified", notes: "~7.8 km RT (5–5.5 hrs moderate); ₹50 forest fee; no shops at summit—carry 1L water & snacks; closes if black ice." },
+      { id: "eco_caves", name: "Eco Cave Gardens", cat: "Sightseeing", zone: "Sukhatal", rating: 4.0, closedDay: "None", hours: "9:30 AM–5:30 PM daily", cost: 60, phone: "05942-236186", address: "Kaladhungi Rd, Sukhatal", status: "Verified", notes: "6 interconnected animal-shaped rock caves + hanging gardens; Adult ₹60, Child ₹25, Camera ₹25." },
+      { id: "pangot", name: "Pangot & Kilbury Forest Drive", cat: "Nature", zone: "Pangot", rating: 4.5, closedDay: "None", hours: "Daylight hours (Best 7:00 AM–4:00 PM)", cost: 250, phone: "", address: "15 km via Kilbury Rd, Nainital", status: "Verified", notes: "Prime winter snow & Himalayan birding drive (250+ species); verify Kilbury Rd snow clearance with cab driver." },
+      { id: "kainchi_dham", name: "Shree Kainchi Dham Ashram", cat: "Temple", zone: "Bhowali Rd", rating: 4.9, closedDay: "None", hours: "6:30 AM–6:00 PM daily", cost: 0, phone: "05942-220056", address: "NH-109, 17 km from Nainital", status: "Verified", notes: "Founded 1964 by Neem Karoli Baba; reach by 7:00 AM to beat massive highway queues; no photography inside." },
+      { id: "bhimtal", name: "Bhimtal Lake & Island Aquarium", cat: "Nature", zone: "Bhimtal", rating: 4.5, closedDay: "None", hours: "9:00 AM–6:00 PM daily", cost: 150, phone: "", address: "22 km from Nainital (1,370m)", status: "Verified", notes: "Larger & warmer than Naini Lake; boating ₹200–₹300/boat; easy parking on Day 4 return loop." },
+      { id: "himalaya_darshan", name: "Himalaya Darshan Point", cat: "Sightseeing", zone: "Kilbury Rd", rating: 4.5, closedDay: "None", hours: "6:00 AM–5:30 PM daily", cost: 0, phone: "", address: "Kilbury Rd (4 km above Mallital)", status: "Verified", notes: "Drive-up viewpoint with telescopes (₹50 optional) overlooking Nanda Devi & Trishul peaks." },
+      { id: "camels_back", name: "Camel's Back / Kilbury Ridge Walk", cat: "Trek", zone: "Kilbury Rd", rating: 4.4, closedDay: "None", hours: "Daylight hours", cost: 0, phone: "", address: "Kilbury Forest Stretch, Nainital", status: "Verified", notes: "Quiet cedar & oak ridge walk near Himalaya Darshan; zero entry fee." },
+      { id: "hanuman_garhi", name: "Shree Sankat Mochan Hanuman Garhi", cat: "Temple", zone: "Tallital", rating: 4.7, closedDay: "None", hours: "5:00 AM–8:00 PM daily", cost: 0, phone: "", address: "3.5 km south of Tallital on Haldwani Rd", status: "Verified", notes: "Founded 1952 by Neem Karoli Baba; Nainital's #1 sunset viewpoint overlooking Tarai plains." },
+      { id: "raj_bhawan", name: "Lok Bhavan (Raj Bhawan) & Golf Course", cat: "Heritage", zone: "Mallital", rating: 4.6, closedDay: "None", hours: "10:00 AM–4:00 PM (Closed state events)", cost: 100, phone: "05942-235147", address: "Ayarpatta / Mallital, Nainital", status: "Verified", notes: "1899 Scottish-Gothic Governor's House + 18-hole golf course; Adult ₹100 (revised Feb 1, 2026); carry Govt ID." },
+      { id: "tib_eat", name: "Tib Eat (FLAGGED PERMANENTLY CLOSED)", cat: "Food", zone: "Mallital", rating: 4.2, closedDay: "Closed", hours: "Permanently Closed (Google Maps)", cost: 250, phone: "", address: "Mall Rd, Mallital", status: "Closed Alert", notes: "DO NOT ROUTE! Confirmed Permanently Closed—replaced by THF Lakehouse / Zooby's Kitchen / Tamang Momos." },
+      { id: "luckies_cafe", name: "Luckies Cafe & Bakery", cat: "Cafe", zone: "Mallital", rating: 4.4, closedDay: "None", hours: "8:30 AM–9:30 PM daily", cost: 350, phone: "+91 99178 88999", address: "Near Ropeway Rd, Mallital", status: "Verified", notes: "Opens early 8:30 AM right beside Snow View Ropeway; great coffee, muffins & cinnamon rolls." },
+      { id: "anupam", name: "Anupam Restaurant (Bara Bazar)", cat: "Food", zone: "Bara Bazar", rating: 4.3, closedDay: "None", hours: "11:00 AM–10:00 PM daily", cost: 350, phone: "05942-235325", address: "Bara Bazar, Mallital", status: "Verified", notes: "Local favorite for Kumaoni Pahadi thali, bhatt ki churkani & butter chicken." },
+      { id: "zen_yum_cha", name: "Zen Yum Cha (Bhimtal)", cat: "Food", zone: "Bhimtal", rating: 4.5, closedDay: "None", hours: "12:00 PM–9:30 PM daily", cost: 550, phone: "+91 74550 85588", address: "Mehragaon, Bhimtal Rd", status: "Conflict Flagged", notes: "Great dim sum & ramen, but opens 12:00 PM—too late if exiting Bhimtal by 12 PM for Dehradun." },
+      { id: "iheart_cafe", name: "iHeart Cafe Himalayas (Bhimtal)", cat: "Cafe", zone: "Bhimtal", rating: 4.6, closedDay: "Wed", hours: "Thu–Tue 7:00 AM–8:00 PM (Closed Wednesdays)", cost: 600, phone: "+91 87624 36640", address: "Mehragaon, Bhimtal", status: "Verified", notes: "CLOSED WEDNESDAYS! Safe & open from 7:00 AM on Thu Jan 7; famous pancakes, woodfired pizza & coffee." },
+      { id: "naukuchiatal", name: "Naukuchiatal (Nine-Cornered Lake)", cat: "Nature", zone: "Naukuchiatal", rating: 4.5, closedDay: "None", hours: "8:00 AM–6:00 PM daily", cost: 150, phone: "", address: "26 km from Nainital (4 km past Bhimtal)", status: "Verified", notes: "Deepest lake in region (175 ft); quiet kayaking & rowing; optional Day 4 swap for Bhimtal." },
+      { id: "sattal", name: "Sattal (Seven Interconnected Lakes)", cat: "Nature", zone: "Sattal", rating: 4.6, closedDay: "None", hours: "9:00 AM–5:00 PM daily", cost: 200, phone: "", address: "23 km from Nainital via Mehragaon", status: "Verified", notes: "Pristine forest-ringed freshwater lakes; great birding & kayaking; exit narrow forest road before dark." },
+      { id: "sariyatal", name: "Sariyatal & Himalayan Botanical Garden", cat: "Nature", zone: "Kaladhungi Rd", rating: 4.3, closedDay: "Thu", hours: "10:00 AM–4:30 PM (Closed Thursdays)", cost: 50, phone: "05942-237927", address: "5 km down Kaladhungi Rd", status: "Verified", notes: "CLOSED THURSDAYS! Safe on Wed Snow Backup; ₹50 entry; butterfly park, orchidarium & geodesic dome." },
+      { id: "st_john", name: "St. John in the Wilderness Church", cat: "Heritage", zone: "Sukhatal", rating: 4.6, closedDay: "None", hours: "7:00 AM–6:00 PM daily", cost: 0, phone: "", address: "Sherwani / Sukhatal, Mallital", status: "Verified", notes: "1846 Neo-Gothic stone church inside tall deodar forest; free entry; peaceful 30-min stop." },
+      { id: "sonam_momos", name: "Sonam Fast Food (Tibetan Market)", cat: "Food", zone: "Mallital", rating: 3.9, closedDay: "None", hours: "11:00 AM–8:00 PM daily", cost: 150, phone: "", address: "Tibetan Market, Mallital", status: "Verified", notes: "Iconic cash-only window stall for mutton/veg momos & housemade noodles; long queues in evening." },
+      { id: "tamang_momos", name: "Tamang Momos Fast Food", cat: "Food", zone: "Mallital", rating: 4.3, closedDay: "None", hours: "12:00 PM–8:30 PM (Call ahead)", cost: 160, phone: "+91 80065 92254", address: "Behind Tibetan Market / Thandi Sadak", status: "Verify by Phone", notes: "Locals' #1 pick for juicy steamed mutton momos & spicy chutney; call +91 80065 92254 to confirm winter hours." },
+      { id: "sakleys", name: "The Sakley's Restaurant & Pastry Shop", cat: "Cafe", zone: "Mallital", rating: 4.2, closedDay: "None", hours: "10:00 AM–10:00 PM daily", cost: 450, phone: "+91 98999 96737", address: "Poplar Estate, Mallital", status: "Verified", notes: "Est. 1944 Swiss-confectionery vibe; famous carrot cake, pineapple square & hot chocolate." },
+      { id: "thf_lakehouse", name: "The Hazelnut Factory (THF Lakehouse)", cat: "Cafe", zone: "Mallital", rating: 4.7, closedDay: "None", hours: "8:30 AM–11:30 PM daily", cost: 450, phone: "+91 63905 00600", address: "Bank House, Mall Rd, Mallital", status: "Verified", notes: "Warm lake-facing indoor seating open late; specialty coffee, baklava, croissants, pizza & bowls." },
+      { id: "cafe_chica", name: "Cafe Chica (Abbotsford Heritage)", cat: "Cafe", zone: "Prasada Bhawan", rating: 4.5, closedDay: "None", hours: "11:00 AM–3:00 PM (Mon–Fri) / 3:30 PM (Wknd)", cost: 600, phone: "05942-236188", address: "Prasada Bhawan, Oak Park, Mallital", status: "Verified", notes: "1876 colonial bungalow garden; strict 3:00 PM weekday lunch cutoff; call 05942-236188 to book." },
+      { id: "zoobys", name: "Zooby's Kitchen", cat: "Food", zone: "Mallital", rating: 4.4, closedDay: "None", hours: "12:00 PM–11:00 PM daily", cost: 450, phone: "+91 89586 07050", address: "Mall Rd, Mallital", status: "Verified", notes: "Crowd-favorite Mughlai, chicken rolls, biryani & North Indian mains; reliable indoor winter dinner." },
+      { id: "machan", name: "Machan Restaurant", cat: "Food", zone: "Mallital", rating: 4.1, closedDay: "None", hours: "10:00 AM–10:00 PM daily", cost: 425, phone: "05942-237672", address: "Mall Rd, Mallital", status: "Verified", notes: "Lake-view first-floor dining room; good tandoori & Chinese; also has a Bhimtal branch." },
+      { id: "chocolate_room", name: "The Chocolate Room (Mall Rd)", cat: "Cafe", zone: "Mallital", rating: 4.2, closedDay: "None", hours: "10:00 AM–10:00 PM daily", cost: 400, phone: "", address: "Mall Rd, Mallital", status: "Verified", notes: "Cozy dark-interior chocolate bar; hot chocolate, fondue for 4 & waffles on freezing nights." },
+      { id: "bakers_hut", name: "Baker's Hut (FLAGGED PERMANENTLY CLOSED)", cat: "Cafe", zone: "Mallital", rating: 3.9, closedDay: "Closed", hours: "Permanently Closed (Wanderlog)", cost: 300, phone: "", address: "The Pavilion, High Court Rd", status: "Closed Alert", notes: "DO NOT WALK UPHILL! Standalone cafe confirmed Permanently Closed." },
+      { id: "simz_cafe", name: "Simz Cafe (Thandi Sadak)", cat: "Cafe", zone: "Tallital", rating: 4.4, closedDay: "None", hours: "9:30 AM–9:00 PM daily", cost: 250, phone: "+91 86506 99000", address: "156 Anand Complex, Thandi Rd, Tallital", status: "Verified", notes: "Tiny 4-table lake-facing wooden cafe with books & walnut pastry; call ahead for 4 cousins." },
+      { id: "cafe_lakeside", name: "Café LakeSide", cat: "Cafe", zone: "Mallital", rating: 4.5, closedDay: "None", hours: "9:00 AM–10:30 PM daily", cost: 450, phone: "", address: "Mall Rd Waterfront, Mallital", status: "Verified", notes: "Prime lakefront terrace seating (10–20 min wait); thin-crust pizzas, pasta & shakes." },
+      { id: "firangi_cafe", name: "The Firangi Cafe (Do Gaon)", cat: "Cafe", zone: "Highway", rating: 4.4, closedDay: "None", hours: "7:00 AM–11:00 PM daily", cost: 350, phone: "+91 84459 14662", address: "Do Gaon, Haldwani–Nainital Rd", status: "Verified", notes: "Spacious valley-view highway stop on Day 1 ascent or Day 4 return." },
+      { id: "rosies_cafe", name: "Rosie's Cafe (Mangoli)", cat: "Cafe", zone: "Kaladhungi Rd", rating: 4.6, closedDay: "None", hours: "9:00 AM–9:00 PM daily", cost: 400, phone: "05942-297199", address: "Mangoli, Kaladhungi–Nainital Rd", status: "Verified", notes: "Cozy hillside cafe ~12 km below town on Kaladhungi approach; Neapolitan pizza & hot chocolate." },
+      { id: "thandi_sadak", name: "Thandi Sadak Lakeside Walk", cat: "Walk", zone: "Tallital", rating: 4.7, closedDay: "None", hours: "24h Pedestrian Only", cost: 0, phone: "", address: "Ayarpatta–Tallital Lake Shore", status: "Verified", notes: "Vehicle-free shaded pine walkway past Pashan Devi Mandir; wear gloves in winter afternoon shade." },
+      { id: "tibetan_market", name: "Tibetan (Bhotia) Market", cat: "Market", zone: "Mallital", rating: 4.2, closedDay: "None", hours: "9:00 AM–9:00 PM daily", cost: 250, phone: "", address: "Beside Naina Devi Temple, Mallital", status: "Verified", notes: "Winter jackets, woolens, shawls, Tibetan prayer flags & street momos; bargain politely." },
+      { id: "bara_bazar", name: "Bara Bazar (Old Nainital Market)", cat: "Market", zone: "Mallital", rating: 4.3, closedDay: "Sun", hours: "10:00 AM–8:00 PM (Closed Sundays)", cost: 250, phone: "", address: "Mallital, Nainital", status: "Verified", notes: "Oldest shopping lane; buy handmade Nainital candles & fresh Bal Mithai; safe on Mon–Thu." },
+      { id: "giannis_mall", name: "Gianni's Pure Veg", cat: "Food", zone: "Mallital", rating: 4.3, closedDay: "None", hours: "9:00 AM–4:30 PM & 6:30 PM–10:00 PM", cost: 325, phone: "+91 94120 85857", address: "Mall Rd, Mallital", status: "Verified", notes: "100% pure-veg; Jain/no-onion-garlic available; note 4:30–6:30 PM afternoon break." },
+      { id: "embassy_mall", name: "Embassy Restaurant", cat: "Food", zone: "Mallital", rating: 3.9, closedDay: "None", hours: "9:00 AM–11:00 PM daily", cost: 375, phone: "05942-235597", address: "Mall Rd, Mallital", status: "Verified", notes: "Est. 1964 casual multi-cuisine diner; reliable late-night backup open till 11 PM." },
+      { id: "lake_hill_naukuchia", name: "The Lake Hill Restaurant Cafe", cat: "Food", zone: "Naukuchiatal", rating: 4.4, closedDay: "None", hours: "10:00 AM–10:00 PM daily", cost: 525, phone: "+91 97199 17144", address: "Siloti Pant, Naukuchiatal", status: "Verified", notes: "Lakeside cafe with parking near Naukuchiatal boat stand; pizza, sandwiches & Indian mains." },
+      { id: "beracah_kitchen", name: "BERACAH KITCHEN (Bhimtal)", cat: "Food", zone: "Bhimtal", rating: 4.7, closedDay: "Sun", hours: "11:00 AM–8:00 PM (Closed Sundays)", cost: 300, phone: "+91 95687 98098", address: "Gorakhpur Chauraha, Bhimtal", status: "Verified", notes: "4.7★ owner-run kitchen; standout chicken momos, egg rolls & thukpa; great Day 4 budget lunch." },
+      { id: "lands_end", name: "Land's End Cliff Overlook", cat: "Sightseeing", zone: "Ayarpatta", rating: 4.3, closedDay: "None", hours: "6:00 AM–5:15 PM daily", cost: 0, phone: "", address: "1 km walk uphill from Bara Pathar", status: "Verified", notes: "Sheer 2,118m cliff overlooking Khurpatal Lake & terraced valleys; free entry." },
+      { id: "ghorakhal_temple", name: "Golu Devta Temple (Bell Temple)", cat: "Temple", zone: "Bhowali Rd", rating: 4.8, closedDay: "None", hours: "7:00 AM–9:00 PM daily", cost: 0, phone: "+91 81267 26834", address: "Ghorakhal (4 km from Bhowali)", status: "Verified", notes: "Kumaoni God of Justice temple draped in thousands of brass bells; 15 min off Day 4 route." },
+      { id: "butterfly_bhimtal", name: "Butterfly Research Centre", cat: "Sightseeing", zone: "Bhimtal", rating: 4.6, closedDay: "Sun", hours: "10:00 AM–5:00 PM (Call ahead)", cost: 150, phone: "+91 89388 96403", address: "June Estate, Bhimtal", status: "Verified", notes: "3,500+ preserved Himalayan butterfly & moth specimens in Smetacek bungalow; call before visiting." },
+      { id: "mukteshwar", name: "Mukteshwar & Chauli Ki Jali (Day Swap)", cat: "Sightseeing", zone: "Mukteshwar", rating: 4.6, closedDay: "None", hours: "Sunrise–Sunset (50 km / 2h each way)", cost: 0, phone: "", address: "Mukteshwar Dham, 50 km from Nainital", status: "Verified", notes: "Overhanging 2,286m cliff overlook; full-day swap only if skies are clear; avoid if icy/foggy." },
+      { id: "tibetan_monastery", name: "Nyingmapa Buddhist Monastery", cat: "Temple", zone: "Mallital", rating: 4.4, closedDay: "None", hours: "7:00 AM–6:30 PM daily", cost: 0, phone: "05942-238718", address: "Sukh Niwas, Mallital", status: "Verified", notes: "Hidden peaceful Tibetan monastery with prayer wheels steps away from Mall Road." },
+      { id: "lovers_point", name: "Lover's Point & Suicide Point", cat: "Sightseeing", zone: "Ayarpatta", rating: 4.0, closedDay: "None", hours: "6:00 AM–5:00 PM daily", cost: 0, phone: "", address: "Bara Pathar, Nainital", status: "Verified", notes: "Quick 15-min roadside valley photo stop on Day 2 Eco Cave / Himalaya Darshan cab loop." },
+      { id: "woodland_waterfall", name: "Woodland Waterfall", cat: "Nature", zone: "Kaladhungi Rd", rating: 4.0, closedDay: "None", hours: "10:00 AM–4:30 PM (Last entry 4 PM)", cost: 50, phone: "05942-237927", address: "SH-41, 1 km past Sariyatal", status: "Verified", notes: "₹50 entry (included in ₹188 Zoo+Botanical+Waterfall combo); pair with Sariyatal on Day 3 Snow Backup." },
+      { id: "bd_pandey_hospital", name: "B.D. Pandey District Hospital (24h)", cat: "Essential", zone: "Mallital", rating: 3.5, closedDay: "None", hours: "Open 24 Hours", cost: 0, phone: "05942-235012", address: "Pichari Bazar, Mallital", status: "Verified", notes: "Primary 24/7 govt emergency hospital in town; national ambulance 108 / police 112." },
+      { id: "kumaun_medical", name: "Kumaun Medical Store (Mallital)", cat: "Essential", zone: "Mallital", rating: 4.9, closedDay: "None", hours: "9:00 AM–10:30 PM daily", cost: 0, phone: "+91 79069 74617", address: "Near Indian Bank, Mallital", status: "Verified", notes: "Top-rated Mallital chemist for cold/flu meds, Avomine & bandages before 10 PM." },
+      { id: "fuel_tallital", name: "IndianOil Tallital & HPCL Bhowali", cat: "Essential", zone: "Tallital", rating: 4.0, closedDay: "None", hours: "Tallital 6 AM–10 PM | Bhowali 5 AM–11 PM", cost: 0, phone: "+91 87556 45587", address: "Thandi Sarak, Tallital / Almora Rd, Bhowali", status: "Verified", notes: "Refuel evening prior or at 5 AM-open HPCL Bhowali on Day 4 Kainchi Dham exit." },
+      { id: "atm_sbi_mallital", name: "SBI & Nainital Bank ATMs (Mall Rd)", cat: "Essential", zone: "Mallital", rating: 4.4, closedDay: "None", hours: "ATMs 24h | Bank 10 AM–4 PM", cost: 0, phone: "05942-235087", address: "Hanning The Mall, Mallital", status: "Verified", notes: "Withdraw ₹2,000/pp small cash notes for rowboats, Ropeway, forest gates & momo stalls." },
+      { id: "taxi_tallital", name: "Tallital Taxi Stand & Cab Union (24h)", cat: "Essential", zone: "Tallital", rating: 4.9, closedDay: "None", hours: "Open 24 Hours", cost: 0, phone: "+91 70881 56706", address: "Near Bus Stand, Tallital", status: "Verified", notes: "Day 2 local loop ₹1,800–₹2,500; Lake Tour ₹3,000–₹3,800; Dehradun SUV ₹9,000–₹11,000." },
+      { id: "stay_classic", name: "Stay Zone: Flat Mall Rd (Classic The Mall)", cat: "Stay", zone: "Mallital", rating: 4.1, closedDay: "None", hours: "24h Front Desk (Check-in 2 PM)", cost: 0, phone: "05942-235173", address: "Lakefront Mall Rd, Nainital", status: "Verified", notes: "Zero uphill climb; inspect window seals & test room heater immediately on check-in." },
+      { id: "stay_shervani", name: "Stay Zone: Mallital Hills (Shervani / Naini Retreat)", cat: "Stay", zone: "Ayarpatta", rating: 4.3, closedDay: "None", hours: "24h Front Desk (Check-in 2 PM)", cost: 0, phone: "+91 95550 88000", address: "Ayarpatta Slopes, Mallital", status: "Verified", notes: "Walkable to Naina Devi & Tibetan Market; confirm private parking & 6 PM Mall Rd gate access." },
+      { id: "stay_fern_bhimtal", name: "Stay Zone: Bhimtal Belt (The Fern Hillside)", cat: "Stay", zone: "Bhimtal", rating: 4.3, closedDay: "None", hours: "24h Front Desk (Check-in 2 PM)", cost: 0, phone: "+91 94103 47008", address: "June Estate, Bhimtal", status: "Verified", notes: "Warmer & easier parking; smart backup if snow blocks high-altitude Nainital roads." },
+      { id: "paragliding_bhimtal", name: "Bhimtal / Naukuchiatal Tandem Paragliding", cat: "Experience", zone: "Naukuchiatal", rating: 4.7, closedDay: "None", hours: "9:00 AM–6:00 PM (Wind permitting)", cost: 2000, phone: "+91 97191 52717", address: "Jungaliya Gaon Rd, Bhimtal", status: "Verified", notes: "Medium Fly (4–10 min) from ₹2,000/pp; closed-toe sports shoes & helmet mandatory." },
+      { id: "aries_observatory", name: "ARIES Observatory Stargazing (Manora Peak)", cat: "Experience", zone: "Manora Peak", rating: 4.7, closedDay: "None", hours: "Night Stargazing 6:00–7:30 PM (Entry closes 6:45 PM)", cost: 0, phone: "05942-270700", address: "Manora Peak, 9 km from Bus Stand", status: "Book by Dec 27", notes: "100% FREE 14-inch telescope public stargazing! MUST apply online at aries.res.in ≥1 week ahead (by Dec 27)." },
+      { id: "boathouse_club", name: "Boat House Club (Est. 1890)", cat: "Heritage", zone: "Mallital", rating: 4.3, closedDay: "None", hours: "10:00 AM–9:30 PM daily", cost: 300, phone: "05942-236378", address: "G.B. Pant Marg, Mallital", status: "Verified", notes: "1890 lakeside yacht club; non-members pay ~₹300 guest entry for lake-deck dining; call ahead." },
+      { id: "khurpatal", name: "Khurpatal Lake Viewpoint", cat: "Nature", zone: "Kaladhungi Rd", rating: 4.3, closedDay: "None", hours: "24h Roadside Overlook", cost: 0, phone: "", address: "10 km down Kaladhungi Rd", status: "Verified", notes: "Emerald trowel-shaped lake framed by stepped vegetable farms; pair with Sariyatal." },
+      { id: "bhowali_market", name: "Bhowali Fruit & Preserves Market", cat: "Market", zone: "Bhowali Rd", rating: 4.1, closedDay: "None", hours: "8:00 AM–8:00 PM daily", cost: 200, phone: "", address: "NH-109, Bhowali (11 km from Nainital)", status: "Verified", notes: "In January buy Buransh (rhododendron) squash, apricot jam, honey & walnuts on Day 4 pass." },
+      { id: "eeja_pangot", name: "Eeja Cafe (Pangot Market)", cat: "Cafe", zone: "Pangot", rating: 4.6, closedDay: "None", hours: "8:00 AM–9:00 PM daily", cost: 200, phone: "+91 76182 32400", address: "Main Market, Pangot", status: "Verified", notes: "#1-rated sibling-run Pangot cafe; hot Pahadi meals, momos & ginger tea; call to check road snow." },
+      { id: "kilbury_sanctuary", name: "Kilbury & Pangot Bird Sanctuary", cat: "Trek", zone: "Kilbury Rd", rating: 4.2, closedDay: "None", hours: "6:00 AM–5:00 PM daily", cost: 50, phone: "", address: "11 km along Kilbury Forest Rd", status: "Verified", notes: "2,528m oak-rhododendron reserve; winter Himalayan migrants; ₹50/pp forest checkpoint fee." },
+      { id: "cafe_de_mall", name: "Cafe de Mall", cat: "Cafe", zone: "Mallital", rating: 3.6, closedDay: "None", hours: "9:00 AM–11:00 PM daily", cost: 200, phone: "05942-235527", address: "Mall Rd, Mallital", status: "Verified", notes: "Budget lakeside coffee/snack spot (~₹400 for 2); mixed reviews—prefer THF or Cafe LakeSide." },
+      { id: "pahari_store_candles", name: "The Pahari Store & Budhlakoti Candles", cat: "Market", zone: "Mallital", rating: 4.9, closedDay: "None", hours: "10:00 AM–8:30 PM daily", cost: 300, phone: "+91 94113 90036", address: "Capitol Cinema Bldg, The Flats, Mallital", status: "Verified", notes: "4.9★ Himalayan gift & artisan wax candle store; Budhlakoti Candles on High Ct Rd for wholesale wax." },
+      { id: "mamus_sweets", name: "Mamu's Naini Sweet House", cat: "Food", zone: "Bara Bazar", rating: 4.2, closedDay: "None", hours: "9:00 AM–10:00 PM daily", cost: 200, phone: "+91 91492 30257", address: "189 Bara Bazar, Mallital", status: "Verified", notes: "Fresh Kumaoni Bal Mithai, Singori & Chocolate Barfi boxes to pack for Dehradun return." },
+      { id: "shiva_restaurant", name: "Shiva Restaurant (Estd. 1978, Pure Veg)", cat: "Food", zone: "Bara Bazar", rating: 4.1, closedDay: "None", hours: "9:00 AM–11:00 PM daily", cost: 400, phone: "", address: "35 Bara Bazar Rd, Mallital", status: "Verified", notes: "Est. 1978 pure-veg institution open continuously 9 AM–11 PM; hearty veg Kumaoni Thali." }
+    ];
+
+    const LOGISTICS_STOPS = [
+      { id: "dehradun_drive", name: "Dehradun to Nainital Cab Drive", cat: "Essential", zone: "Highway", rating: null, closedDay: "None", hours: "06:30 AM–02:00 PM (~7.5 hrs via Haridwar–Kashipur–Kaladhungi/Haldwani)", cost: 0, phone: "+91 70881 56706", address: "Dehradun → Nainital (~295 km)", status: "Verified", notes: "Leave 6:30 AM sharp to beat Haldwani traffic & Mall Rd 6 PM entry ban; confirm ₹300 outside-car entry fee." },
+      { id: "hotel_base", name: "Hotel Check-In & Heater Check", cat: "Stay", zone: "Mallital", rating: null, closedDay: "None", hours: "02:00 PM Check-In", cost: 0, phone: "+91 95550 88000", address: "Mallital / Ayarpatta Base Hotel", status: "Verified", notes: "Confirm room heater, morning geyser timing & breakfast inclusion; park vehicle before 6:00 PM." },
+      { id: "dehradun_return", name: "Drive Back to Dehradun", cat: "Essential", zone: "Highway", rating: null, closedDay: "None", hours: "12:00 PM–07:30 PM (~7.5 hrs)", cost: 0, phone: "+91 70881 56706", address: "Bhimtal → Haldwani → Haridwar → Dehradun", status: "Verified", notes: "Depart Bhimtal by 12:00 PM sharp (7–8 hr drive) to reach Dehradun before dense winter highway fog." }
+    ];
+
+    const PLACE_MAP = {};
+    [...WIKI_PLACES, ...LOGISTICS_STOPS].forEach(p => { PLACE_MAP[p.id] = p; });
+
+    const DAY_META = {
+      1: { label: "Day 1", date: "Mon, Jan 4", dow: "Mon", title: "Dehradun Arrival & Naini Lake", subtitle: "Beat 6 PM Mall Rd ban · Boating · Naina Devi · THF Dinner" },
+      2: { label: "Day 2", date: "Tue, Jan 5", dow: "Tue", title: "Ropeway, Zoo & ARIES Stargazing", subtitle: "Zoo open on Tue · Bara Bazar Thali · Eco Caves · Telescope" },
+      3: { label: "Day 3", date: "Wed, Jan 6", dow: "Wed", title: "Peak Trek or Snow/Fog Backup", subtitle: "Toggle Clear Sky (Naina Peak) vs Snow Backup (Pangot/Sariyatal)" },
+      4: { label: "Day 4", date: "Thu, Jan 7", dow: "Thu", title: "Kainchi Dham, Brunch & Return", subtitle: "6:30 AM start · iHeart Cafe open Thu · 12 PM Dehradun exit" }
+    };
+
+    const QUICK_CALLS = [
+      { group: "Emergency & Essentials (24h / Late)", items: [
+        { name: "B.D. Pandey District Hospital (24h)", phone: "05942-235012", note: "Mallital emergency room (Ambulance: 108)" },
+        { name: "Kumaun Medical Store (Mallital)", phone: "+91 79069 74617", note: "Open till 10:30 PM · Cold/flu meds & Avomine" },
+        { name: "Tallital Taxi Stand & Cab Union (24h)", phone: "+91 70881 56706", note: "Local loops & Dehradun SUV quotes" },
+        { name: "IndianOil Petrol Pump (Tallital)", phone: "+91 87556 45587", note: "6 AM–10 PM · Refuel before Day 4 exit" }
+      ]},
+      { group: "Pre-Bookings & Must-Call Cafes", items: [
+        { name: "ARIES Observatory (Manora Peak)", phone: "05942-270700", note: "Book online at aries.res.in by Dec 27, 2026!" },
+        { name: "Cafe Chica (Abbotsford Heritage)", phone: "05942-236188", note: "Reserve Day 3 lunch table (strict 3 PM cutoff)" },
+        { name: "Tamang Momos (Tibetan Market)", phone: "+91 80065 92254", note: "Confirm winter evening hours" },
+        { name: "Luckies Cafe & Bakery (Mallital)", phone: "+91 99178 88999", note: "Day 2 9:00 AM breakfast beside Ropeway" },
+        { name: "Zooby's Kitchen (Mall Road)", phone: "+91 89586 07050", note: "Day 2 dinner table for 4" },
+        { name: "iHeart Cafe Himalayas (Bhimtal)", phone: "+91 87624 36640", note: "Open Thu Jan 7 from 7 AM (Closed Wed)" },
+        { name: "Golu Devta Temple (Ghorakhal)", phone: "+91 81267 26834", note: "Optional Day 4 morning darshan check" }
+      ]},
+      { group: "Stay Zone Benchmarks", items: [
+        { name: "The Naini Retreat (Mallital Hills)", phone: "+91 95550 88000", note: "Ayarpatta / Mallital benchmark" },
+        { name: "Classic The Mall (Flat Mall Rd)", phone: "05942-235173", note: "Zero-climb lakefront benchmark" },
+        { name: "The Fern Hillside Resort (Bhimtal)", phone: "+91 94103 47008", note: "Warmer Bhimtal backup zone" }
+      ]}
+    ];
+
+    function createDefaultState() {
+      return {
+        updatedAt: Date.now(),
+        cousins: ["Mohit", "Cousin 2", "Cousin 3", "Cousin 4"],
+        activeCousinIdx: 0,
+        day3Mode: "clear", // "clear" | "snow"
+        sheetUrl: DEFAULT_SHEET_WEBAPP_URL,
+        days: {
+          1: [
+            { uid: "d1_1", placeId: "dehradun_drive", time: "06:30–14:00", dur: 450, cost: 0, tip: "Leave 6:30 AM sharp to beat Haldwani traffic & Mall Rd 6 PM entry ban; confirm ₹300 outside-car entry fee." },
+            { uid: "d1_2", placeId: "hotel_base", time: "14:00–15:00", dur: 60, cost: 0, tip: "Confirm room heater, morning geyser timing & breakfast inclusion; park before 6 PM." },
+            { uid: "d1_3", placeId: "naini_lake", time: "15:15–16:15", dur: 60, cost: 160, tip: "Full-round rowboat ₹420–₹500/boat (~₹125–₹160/pp for 4); confirm winter last-boat time." },
+            { uid: "d1_4", placeId: "naina_devi", time: "16:25–17:15", dur: 50, cost: 0, tip: "Shakti Peeth at north end of lake; wear thick socks on freezing stone floor." },
+            { uid: "d1_5", placeId: "mall_road", time: "17:30–18:30", dur: 60, cost: 150, tip: "Hot momos at Tamang/Sonam; woolens & handmade wax candles." },
+            { uid: "d1_6", placeId: "thf_lakehouse", time: "19:00–20:30", dur: 90, cost: 450, tip: "Replaces permanently closed Tib Eat; open till 11:30 PM; warm lake-view dinner." }
+          ],
+          2: [
+            { uid: "d2_1", placeId: "luckies_cafe", time: "09:00–10:00", dur: 60, cost: 350, tip: "Right next to Ropeway Rd; breakfast & coffee before cable car queue builds." },
+            { uid: "d2_2", placeId: "snow_view", time: "10:05–11:30", dur: 85, cost: 300, tip: "Official RT ₹300 (up to ₹390 reported May 2026); best Himalayan clarity before noon." },
+            { uid: "d2_3", placeId: "zoo", time: "12:00–13:45", dur: 105, cost: 150, tip: "CLOSED THURSDAYS (Safe on Tue!); ₹150 adult + shuttle from India Hotel Tallital." },
+            { uid: "d2_4", placeId: "anupam", time: "14:15–15:30", dur: 75, cost: 350, tip: "Authentic Kumaoni/Pahadi thali & butter chicken in Bara Bazar." },
+            { uid: "d2_5", placeId: "eco_caves", time: "16:00–17:15", dur: 75, cost: 60, tip: "Interconnected rock caves & hanging gardens; compact 1 hr stop." },
+            { uid: "d2_6", placeId: "aries_observatory", time: "17:45–19:30", dur: 90, cost: 0, tip: "PRE-BOOK BY DEC 27, 2026; free 14-inch telescope ~6:00–7:30 PM (entry closes 6:45 PM) on aries.res.in." },
+            { uid: "d2_7", placeId: "zoobys", time: "20:00–21:15", dur: 75, cost: 450, tip: "Mughlai, chicken rolls & biryani on Mall Rd." }
+          ],
+          "3_clear": [
+            { uid: "d3c_1", placeId: "naina_peak", time: "06:45–12:30", dur: 330, cost: 50, tip: "~7.8 km RT, 5–5.5 hrs moderate; ₹50 forest fee; start early for clear snow peaks." },
+            { uid: "d3c_2", placeId: "cafe_chica", time: "13:15–14:45", dur: 90, cost: 600, tip: "Weekday lunch 11 AM–3 PM cutoff; call 05942-236188 to reserve." },
+            { uid: "d3c_3", placeId: "st_john", time: "15:15–16:15", dur: 60, cost: 0, tip: "1846 Neo-Gothic stone church in deodar forest." },
+            { uid: "d3c_4", placeId: "hanuman_garhi", time: "16:45–17:45", dur: 60, cost: 0, tip: "Founded 1952 by Neem Karoli Baba; panoramic winter sunset." },
+            { uid: "d3c_5", placeId: "cafe_lakeside", time: "18:30–20:00", dur: 90, cost: 450, tip: "Relaxed post-trek dinner & hot chocolate by Naini Lake." }
+          ],
+          "3_snow": [
+            { uid: "d3s_1", placeId: "himalaya_darshan", time: "08:30–09:30", dur: 60, cost: 0, tip: "Drive-up snow & Nanda Devi range viewpoint if Naina Peak trail is icy." },
+            { uid: "d3s_2", placeId: "pangot", time: "10:00–12:30", dur: 150, cost: 250, tip: "15 km oak/pine drive; hot maggi/chai in snow; verify snow chains with driver." },
+            { uid: "d3s_3", placeId: "sariyatal", time: "13:30–14:45", dur: 75, cost: 50, tip: "CLOSED THURSDAYS (Safe on Wed!); ₹50 entry, butterfly park & geodesic dome." },
+            { uid: "d3s_4", placeId: "woodland_waterfall", time: "15:00–16:00", dur: 60, cost: 50, tip: "₹50 entry (or ₹188 Zoo+Botanical+Waterfall combo); last entry 4:00–4:30 PM." },
+            { uid: "d3s_5", placeId: "raj_bhawan", time: "16:30–17:45", dur: 75, cost: 100, tip: "Adult ₹100 (effective Feb 1, 2026); 1899 Gothic estate + golf course." }
+          ],
+          4: [
+            { uid: "d4_1", placeId: "kainchi_dham", time: "07:00–08:30", dur: 90, cost: 0, tip: "Leave Nainital 6:30 AM sharp to beat queues; quiet Thursday morning window." },
+            { uid: "d4_2", placeId: "iheart_cafe", time: "09:00–10:15", dur: 75, cost: 600, tip: "CLOSED WEDNESDAYS (Safe on Thu!); opens 7:00 AM Thu; pancakes & woodfired pizza." },
+            { uid: "d4_3", placeId: "bhimtal", time: "10:30–11:45", dur: 75, cost: 150, tip: "Quieter lower-altitude lake stroll before return drive." },
+            { uid: "d4_4", placeId: "dehradun_return", time: "12:00–19:30", dur: 450, cost: 0, tip: "Depart Bhimtal by 12:00 PM sharp (7–8 hr drive) to reach Dehradun before dense night fog." }
+          ]
+        },
+        votes: {
+          "d1_3": { up: ["Mohit", "Cousin 2"], down: [] },
+          "d2_6": { up: ["Mohit", "Cousin 2", "Cousin 3"], down: [] },
+          "d3c_1": { up: ["Mohit", "Cousin 4"], down: [] },
+          "d4_1": { up: ["Mohit", "Cousin 2", "Cousin 3", "Cousin 4"], down: [] }
+        },
+        notes: [
+          { id: "n1", author: "Mohit", tag: "Deadline", scope: "Day 2 · ARIES Observatory", text: "Apply online at aries.res.in/outreach/visitrequest by Dec 27, 2026 (1 week prior) for free 14-inch telescope slot on Tue Jan 5!", resolved: false, likes: ["Cousin 2", "Cousin 3"], ts: "Dec 5" },
+          { id: "n2", author: "Mohit", tag: "Alert", scope: "All Days · Closures", text: "Tib Eat & Baker's Hut are Permanently Closed. Zoo & Sariyatal are closed Thu (safe on Tue/Wed); iHeart Cafe is closed Wed (safe on Thu).", resolved: false, likes: ["Cousin 2"], ts: "Dec 5" },
+          { id: "n3", author: "Cousin 2", tag: "Question", scope: "Day 1 · Hotel Base", text: "Let's finalize whether we stay on flat Mall Rd (Classic The Mall) or Mallital hills (Shervani/Naini Retreat) and check room heater + parking.", resolved: false, likes: ["Mohit"], ts: "Dec 5" },
+          { id: "n4", author: "Cousin 3", tag: "Idea", scope: "Day 3 · Bara Bazar", text: "Grab fresh Bal Mithai boxes from Mamu's Naini Sweet House on Day 3 evening before heading back to Dehradun.", resolved: false, likes: ["Mohit", "Cousin 4"], ts: "Dec 5" }
+        ],
+        budget: [
+          { id: "b1", category: "Stay (3 Nights × 2 Rooms)", total: 18000, paidBy: "Mohit", settled: false, note: "Mallital / Mall Rd winter rate (~₹3,000/room/night)" },
+          { id: "b2", category: "Dehradun SUV + Local Loops (4 Days)", total: 15000, paidBy: "Cousin 2", settled: false, note: "Includes Dehradun round-trip + Kilbury/Kainchi runs" },
+          { id: "b3", category: "Food, Cafes & Hot Drinks", total: 12000, paidBy: "Cousin 3", settled: false, note: "THF, Luckies, Anupam, Zooby's, Cafe Chica, iHeart" },
+          { id: "b4", category: "Boating, Ropeway, Zoo & Gates", total: 3600, paidBy: "Cousin 4", settled: false, note: "Naini boat ₹160, Ropeway ₹300, Zoo ₹150, Caves ₹60, Peak ₹50" },
+          { id: "b5", category: "Nainital Car Entry, Parking & Buffer", total: 2400, paidBy: "Mohit", settled: false, note: "₹300 outside-car entry + municipal parking + tea buffer" }
+        ],
+        packing: [
+          { id: "p1", text: "Submit ARIES Observatory online form (by Dec 27, 2026!)", cat: "Deadline", done: false },
+          { id: "p2", text: "Confirm hotel room heaters, morning geyser & onsite parking (by Dec 20)", cat: "Deadline", done: false },
+          { id: "p3", text: "Lock Dehradun SUV driver & winter snow-chain backup (by Dec 22)", cat: "Deadline", done: false },
+          { id: "p4", text: "Reserve Cafe Chica weekday lunch table for 4 (05942-236188)", cat: "Deadline", done: false },
+          { id: "p5", text: "Heavy down/fleece jacket + thermal innerwear (0°C–11°C Jan nights)", cat: "Clothing", done: true },
+          { id: "p6", text: "Woolen beanie, gloves, muffler & thick socks (for temple stone floors)", cat: "Clothing", done: true },
+          { id: "p7", text: "High-grip trekking/sports shoes (for Naina Peak & Tiffin Top)", cat: "Gear", done: true },
+          { id: "p8", text: "₹2,000/person in ₹100/₹500 cash notes (boats, Ropeway, forest gates)", cat: "Essentials", done: false },
+          { id: "p9", text: "Original Govt Photo ID (mandatory for Raj Bhawan & ARIES gate)", cat: "Essentials", done: true },
+          { id: "p10", text: "Avomine (winding hill roads), paracetamol, lip balm & power bank", cat: "Health", done: false }
+        ]
+      };
+    }
+
+    // =========================================================================
+    // 5. STATE MANAGEMENT & 3-LAYER SYNC (LOCALSTORAGE + GOOGLE SHEET + URL HASH)
+    // =========================================================================
+    let state = loadInitialState();
+    let activeTab = "plan";
+    let activeDay = 1;
+    let expandedUid = null;
+    let wikiCat = "All";
+    let wikiQuery = "";
+    let noteFilter = "All";
+    let swapContext = null; // { dayKey, index } -> index === null means Add New
+    let swapCat = "All";
+    let syncPushTimer = null;
+
+    function loadInitialState() {
+      const def = createDefaultState();
+      // 1. Check URL hash (#state=...) if shared via WhatsApp
+      try {
+        if (location.hash && location.hash.startsWith("#state=")) {
+          const decoded = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(7)))));
+          if (decoded && decoded.days && decoded.cousins) {
+            history.replaceState(null, "", location.pathname + location.search);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(decoded));
+            return { ...def, ...decoded };
+          }
+        }
+      } catch (e) {}
+
+      // 2. Check localStorage
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.days) {
+            return { ...def, ...parsed, sheetUrl: parsed.sheetUrl || DEFAULT_SHEET_WEBAPP_URL };
+          }
+        }
+      } catch (e) {}
+      return def;
+    }
+
+    function saveState(skipSheetPush = false) {
+      state.updatedAt = Date.now();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+      if (!skipSheetPush && state.sheetUrl) {
+        setSyncBadge("syncing", "Saving...");
+        clearTimeout(syncPushTimer);
+        syncPushTimer = setTimeout(() => pushToGoogleSheet(true), 1500);
+      }
+    }
+
+    function setSyncBadge(mode, label) {
+      const dot = document.getElementById("syncDot");
+      const lbl = document.getElementById("syncLabel");
+      if (!dot || !lbl) return;
+      lbl.textContent = label;
+      dot.className = "w-2 h-2 rounded-full " + (
+        mode === "live" ? "bg-emerald-500" :
+        mode === "syncing" ? "bg-amber-400 animate-pulse" :
+        mode === "error" ? "bg-rose-500" : "bg-teal-500"
+      );
+    }
+
+    async function pushToGoogleSheet(silent = false) {
+      const url = (state.sheetUrl || "").trim();
+      if (!url) {
+        if (!silent) showToast("Paste your Google Apps Script Web App URL in Sync tab first");
+        return;
+      }
+      setSyncBadge("syncing", "Syncing...");
+      try {
+        // Use text/plain so browser sends a simple request without CORS preflight failure
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "save", state })
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        setSyncBadge("live", "Live Sheet");
+        if (!silent) showToast("Synced live to Google Sheet!");
+      } catch (err) {
+        setSyncBadge("error", "Sync Retry");
+        if (!silent) showToast("Could not reach Sheet URL — saved locally");
+      }
+    }
+
+    async function pullFromGoogleSheet(silent = false) {
+      const url = (state.sheetUrl || "").trim();
+      if (!url) {
+        if (!silent) showToast("Paste your Google Apps Script Web App URL in Sync tab first");
+        return;
+      }
+      setSyncBadge("syncing", "Checking...");
+      try {
+        const res = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now());
+        const data = await res.json();
+        const remote = data && data.state ? data.state : data;
+        if (remote && remote.days && (!state.updatedAt || (remote.updatedAt && remote.updatedAt > state.updatedAt))) {
+          const keepIdx = state.activeCousinIdx;
+          const keepUrl = state.sheetUrl;
+          state = { ...createDefaultState(), ...remote, activeCousinIdx: keepIdx, sheetUrl: keepUrl };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          renderAll();
+          if (!silent) showToast("Pulled latest cousin updates from Sheet!");
+        } else if (!silent) {
+          showToast("Already up to date with Google Sheet");
+        }
+        setSyncBadge("live", "Live Sheet");
+      } catch (err) {
+        setSyncBadge("error", "Offline");
+        if (!silent) showToast("Sheet pull failed — using offline copy");
+      }
+    }
+
+    // =========================================================================
+    // 6. THEME, COUSIN PROFILES & NAVIGATION
+    // =========================================================================
+    function initTheme() {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === "dark") document.documentElement.classList.add("dark");
+    }
+
+    function toggleDarkMode() {
+      const isDark = document.documentElement.classList.toggle("dark");
+      localStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
+    }
+
+    function getActiveCousin() {
+      return state.cousins[state.activeCousinIdx] || state.cousins[0] || "Mohit";
+    }
+
+    function renderCousinSwitcher() {
+      const active = getActiveCousin();
+      document.getElementById("activeCousinName").textContent = active;
+      document.getElementById("activeCousinAvatar").textContent = active.charAt(0).toUpperCase();
+      const list = document.getElementById("cousinMenuList");
+      list.innerHTML = state.cousins.map((name, idx) => `
+        <button onclick="selectCousin(${idx})" class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold ${idx === state.activeCousinIdx ? "bg-teal-50 dark:bg-teal-950 text-[#0F766E] dark:text-teal-300" : "hover:bg-slate-100 dark:hover:bg-slate-800"}">
+          <span class="flex items-center gap-2">
+            <span class="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-[10px] font-mono flex items-center justify-center">${esc(name.charAt(0).toUpperCase())}</span>
+            <span>${esc(name)}</span>
+          </span>
+          ${idx === state.activeCousinIdx ? icon("check", 14, "text-[#0F766E]") : ""}
+        </button>
+      `).join("");
+    }
+
+    function toggleCousinMenu() {
+      document.getElementById("cousinMenu").classList.toggle("hidden");
+    }
+
+    function selectCousin(idx) {
+      state.activeCousinIdx = idx;
+      saveState(true);
+      renderCousinSwitcher();
+      document.getElementById("cousinMenu").classList.add("hidden");
+      renderAll();
+      showToast(`Switched to ${getActiveCousin()}`);
+    }
+
+    function renameActiveCousin() {
+      const cur = getActiveCousin();
+      const next = prompt("Enter your name:", cur);
+      if (next && next.trim()) {
+        state.cousins[state.activeCousinIdx] = next.trim().slice(0, 18);
+        saveState();
+        renderCousinSwitcher();
+        renderAll();
+      }
+      document.getElementById("cousinMenu").classList.add("hidden");
+    }
+
+    document.addEventListener("click", (e) => {
+      const menu = document.getElementById("cousinMenu");
+      const btn = document.getElementById("cousinSwitcherBtn");
+      if (menu && !menu.classList.contains("hidden") && !menu.contains(e.target) && !btn.contains(e.target)) {
+        menu.classList.add("hidden");
+      }
+    });
+
+    const NAV_ITEMS = [
+      { id: "plan", label: "Plan", ic: "calendar" },
+      { id: "wiki", label: "Wiki (66)", ic: "compass" },
+      { id: "notes", label: "Notes", ic: "message" },
+      { id: "budget", label: "Budget", ic: "wallet" },
+      { id: "sync", label: "Sync", ic: "cloud" }
+    ];
+
+    function renderNavs() {
+      const unresolvedNotes = state.notes.filter(n => !n.resolved).length;
+      document.getElementById("desktopNav").innerHTML = NAV_ITEMS.map(item => {
+        const active = activeTab === item.id;
+        const badge = item.id === "notes" && unresolvedNotes > 0 ? `<span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">${unresolvedNotes}</span>` : "";
+        return `<button onclick="switchTab('${item.id}')" class="px-3.5 h-8 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${active ? "bg-[#0F766E] text-white shadow-sm" : "text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"}">
+          ${icon(item.ic, 14)}<span>${item.label}</span>${badge}
+        </button>`;
+      }).join("");
+
+      document.getElementById("mobileNav").innerHTML = NAV_ITEMS.map(item => {
+        const active = activeTab === item.id;
+        return `<button onclick="switchTab('${item.id}')" class="flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${active ? "text-[#0F766E] dark:text-teal-400" : "text-slate-500 dark:text-slate-400"}">
+          <div class="w-10 h-7 rounded-full flex items-center justify-center ${active ? "bg-teal-50 dark:bg-teal-950/90" : ""}">
+            ${icon(item.ic, 18)}
+          </div>
+          <span>${item.id === "wiki" ? "Wiki" : item.label}</span>
+        </button>`;
+      }).join("");
+    }
+
+    function switchTab(tabId) {
+      activeTab = tabId;
+      NAV_ITEMS.forEach(n => {
+        const sec = document.getElementById("tab-" + n.id);
+        if (sec) sec.classList.toggle("hidden", n.id !== tabId);
+      });
+      renderNavs();
+      renderActiveTab();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    // =========================================================================
+    // 7. CLOSURE GUARD HELPER
+    // =========================================================================
+    function getClosureConflict(place, dayNum) {
+      if (!place) return null;
+      if (place.closedDay === "Closed") return "Permanently Closed";
+      const dow = DAY_META[dayNum]?.dow;
+      if (place.closedDay && place.closedDay !== "None" && place.closedDay === dow) {
+        return `Closed on ${dow} (${DAY_META[dayNum].date})`;
+      }
+      return null;
+    }
+
+    function getActiveDayKey(dayNum = activeDay) {
+      if (dayNum === 3) return state.day3Mode === "snow" ? "3_snow" : "3_clear";
+      return dayNum;
+    }
+
+    // =========================================================================
+    // 8. TAB 1: PLAN (ITINERARY + DAY 3 WEATHER MODE + CLOSURE GUARDS)
+    // =========================================================================
+    function renderPlanTab() {
+      const el = document.getElementById("tab-plan");
+      const dayKey = getActiveDayKey(activeDay);
+      const stops = state.days[dayKey] || [];
+      const meta = DAY_META[activeDay];
+      const cousin = getActiveCousin();
+
+      const totalMins = stops.reduce((acc, s) => acc + (Number(s.dur) || 0), 0);
+      const totalCost = stops.reduce((acc, s) => acc + (Number(s.cost) || 0), 0);
+      const conflicts = stops.map(s => getClosureConflict(PLACE_MAP[s.placeId], activeDay)).filter(Boolean);
+
+      el.innerHTML = `
+        <!-- ARIES Dec 27 Deadline & Closure Status Strip -->
+        <div class="p-3 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 flex items-center justify-between gap-2.5">
+          <div class="flex items-start gap-2.5 min-w-0">
+            <span class="mt-0.5 text-[#D97706] dark:text-amber-400 shrink-0">${icon("alert", 16)}</span>
+            <div class="text-xs leading-snug">
+              <span class="font-bold text-amber-900 dark:text-amber-200">Dec 27 Deadline:</span>
+              <span class="text-amber-800 dark:text-amber-300">Apply online at <span class="font-mono underline">aries.res.in</span> ≥1 week ahead for free Day 2 telescope stargazing.</span>
+            </div>
+          </div>
+          <button onclick="openDetailModal('aries_observatory')" class="px-2.5 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-bold shrink-0">Details</button>
+        </div>
+
+        <!-- Day Selector Pills -->
+        <div class="grid grid-cols-4 gap-1.5 sm:gap-2">
+          ${[1, 2, 3, 4].map(d => {
+            const m = DAY_META[d];
+            const isAct = activeDay === d;
+            return `<button onclick="selectDay(${d})" class="p-2.5 rounded-2xl border text-left transition ${isAct ? "bg-[#0F766E] text-white border-[#0F766E] shadow-md" : "bg-white dark:bg-[#111827] border-slate-200/90 dark:border-slate-800 hover:border-teal-400"}">
+              <div class="text-[10px] font-mono uppercase ${isAct ? "text-teal-100" : "text-slate-400"}">${m.label}</div>
+              <div class="text-xs sm:text-sm font-extrabold truncate">${m.date}</div>
+            </button>`;
+          }).join("")}
+        </div>
+
+        <!-- Day Header + Day 3 Weather Switch -->
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold tracking-tight">${esc(meta.title)}</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">${esc(meta.subtitle)}</p>
+            </div>
+            ${activeDay === 3 ? `
+              <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 self-start">
+                <button onclick="setDay3Mode('clear')" class="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${state.day3Mode === "clear" ? "bg-white dark:bg-slate-900 text-[#0F766E] dark:text-teal-300 shadow-xs" : "text-slate-500"}">
+                  ${icon("sun", 14)}<span>Clear Sky</span>
+                </button>
+                <button onclick="setDay3Mode('snow')" class="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${state.day3Mode === "snow" ? "bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-300 shadow-xs" : "text-slate-500"}">
+                  ${icon("snow", 14)}<span>Snow Backup</span>
+                </button>
+              </div>
+            ` : ""}
+          </div>
+
+          <!-- Summary Bar -->
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+            <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-mono font-semibold text-slate-700 dark:text-slate-200">
+              ${stops.length} stops · ${(totalMins / 60).toFixed(1)} hrs
+            </span>
+            <span class="px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/70 font-mono font-semibold text-[#0F766E] dark:text-teal-300">
+              ~₹${totalCost}/person (₹${totalCost * 4} for 4)
+            </span>
+            ${conflicts.length === 0
+              ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-1">${icon("check", 13)} Zero ${meta.dow} Closures</span>`
+              : `<span class="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/70 text-[#E11D48] dark:text-rose-300 font-bold flex items-center gap-1">${icon("alert", 13)} ${conflicts.length} Closure Conflict</span>`
+            }
+          </div>
+        </div>
+
+        <!-- Timeline Cards -->
+        <div class="space-y-3">
+          ${stops.map((stop, idx) => {
+            const p = PLACE_MAP[stop.placeId] || { id: stop.placeId, name: stop.placeId, cat: "Sightseeing", zone: "Nainital", notes: "" };
+            const conflict = getClosureConflict(p, activeDay);
+            const isExp = expandedUid === stop.uid;
+            const v = state.votes[stop.uid] || { up: [], down: [] };
+            const upActive = v.up.includes(cousin);
+            const downActive = v.down.includes(cousin);
+
+            return `
+              <div class="rounded-2xl bg-white dark:bg-[#111827] border ${conflict ? "border-rose-300 dark:border-rose-800" : "border-slate-200/90 dark:border-slate-800"} shadow-xs overflow-hidden transition">
+                <div class="p-3 sm:p-4 flex items-start gap-3 cursor-pointer" onclick="toggleStopExpand('${stop.uid}')">
+                  ${renderArtwork(p, "w-20 h-20 sm:w-24 sm:h-24 rounded-xl")}
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-mono text-[11px] font-bold text-[#0F766E] dark:text-teal-400">${esc(stop.time)}</span>
+                      <div class="flex items-center gap-1 shrink-0">
+                        <span class="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${stop.cost > 0 ? "₹" + stop.cost + "/pp" : "Free"}</span>
+                        ${p.rating ? `<span class="font-mono text-[11px] font-bold text-amber-500">★${p.rating}</span>` : ""}
+                      </div>
+                    </div>
+                    <h3 class="text-sm sm:text-base font-extrabold leading-snug mt-0.5 truncate">${esc(p.name)}</h3>
+                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                      <span class="text-[11px] text-slate-500 dark:text-slate-400">${esc(p.zone)} · ${esc(p.cat)}</span>
+                      ${conflict ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950 text-[#E11D48] dark:text-rose-300 text-[10px] font-bold">${esc(conflict)}</span>` : ""}
+                      ${p.status === "Book by Dec 27" ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-[#D97706] dark:text-amber-300 text-[10px] font-bold">Book by Dec 27</span>` : ""}
+                    </div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-1.5 line-clamp-2">${esc(stop.tip || p.notes)}</p>
+                  </div>
+                </div>
+
+                <!-- Action Bar (Votes + Swap + Details) -->
+                <div class="px-3 sm:px-4 py-2 bg-slate-50/80 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="voteStop('${stop.uid}', 'up')" class="h-8 px-2.5 rounded-lg border text-xs font-bold flex items-center gap-1 transition ${upActive ? "bg-teal-600 text-white border-teal-600" : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"}">
+                      ${icon("thumbUp", 13)}<span>${v.up.length}</span>
+                    </button>
+                    <button onclick="voteStop('${stop.uid}', 'down')" class="h-8 px-2.5 rounded-lg border text-xs font-bold flex items-center gap-1 transition ${downActive ? "bg-rose-600 text-white border-rose-600" : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"}">
+                      ${icon("thumbDown", 13)}<span>${v.down.length}</span>
+                    </button>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="openDetailModal('${p.id}')" class="h-8 px-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-teal-500">
+                      Info
+                    </button>
+                    <button onclick="openSwapModal('${dayKey}', ${idx})" class="h-8 px-2.5 rounded-lg bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 text-xs font-bold text-[#0F766E] dark:text-teal-300 flex items-center gap-1">
+                      ${icon("swap", 13)}<span>Swap</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Expanded Drawer -->
+                ${isExp ? `
+                  <div class="px-4 py-3 bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200/70 dark:border-slate-800 space-y-2.5 text-xs">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div><span class="font-bold text-slate-400 uppercase text-[10px]">Hours:</span> <span class="font-medium">${esc(p.hours || "Daylight")}</span></div>
+                      <div><span class="font-bold text-slate-400 uppercase text-[10px]">Address:</span> <span class="font-medium">${esc(p.address || p.zone)}</span></div>
+                    </div>
+                    ${v.up.length || v.down.length ? `
+                      <div class="text-[11px] text-slate-500">
+                        ${v.up.length ? `<span class="text-teal-600 dark:text-teal-400 font-semibold">👍 ${esc(v.up.join(", "))}</span>` : ""}
+                        ${v.down.length ? `<span class="ml-2 text-rose-600 font-semibold">👎 ${esc(v.down.join(", "))}</span>` : ""}
+                      </div>
+                    ` : ""}
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div class="flex items-center gap-1.5">
+                        <button onclick="moveStop('${dayKey}', ${idx}, -1)" ${idx === 0 ? "disabled" : ""} class="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 disabled:opacity-40 font-semibold">Move Up</button>
+                        <button onclick="moveStop('${dayKey}', ${idx}, 1)" ${idx === stops.length - 1 ? "disabled" : ""} class="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 disabled:opacity-40 font-semibold">Move Down</button>
+                      </div>
+                      <button onclick="removeStop('${dayKey}', ${idx})" class="h-8 px-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 font-bold flex items-center gap-1">
+                        ${icon("trash", 13)}<span>Remove</span>
+                      </button>
+                    </div>
+                  </div>
+                ` : ""}
+              </div>
+            `;
+          }).join("")}
+        </div>
+
+        <!-- Add Stop Button -->
+        <button onclick="openSwapModal('${dayKey}', null)" class="w-full h-12 rounded-2xl border-2 border-dashed border-teal-600/40 dark:border-teal-500/40 text-[#0F766E] dark:text-teal-300 font-extrabold text-sm flex items-center justify-center gap-2 hover:bg-teal-50/60 dark:hover:bg-teal-950/40 transition">
+          ${icon("plus", 17)}<span>Add Stop to ${meta.label} (${meta.date})</span>
+        </button>
+      `;
+      hydrateAllVisiblePhotos();
+    }
+
+    function selectDay(d) {
+      activeDay = d;
+      expandedUid = null;
+      renderPlanTab();
+    }
+
+    function setDay3Mode(mode) {
+      state.day3Mode = mode;
+      saveState();
+      renderPlanTab();
+      showToast(mode === "snow" ? "Switched Day 3 to Snow/Fog Backup" : "Switched Day 3 to Clear Sky Naina Peak Trek");
+    }
+
+    function toggleStopExpand(uid) {
+      expandedUid = expandedUid === uid ? null : uid;
+      renderPlanTab();
+    }
+
+    function voteStop(uid, dir) {
+      const cousin = getActiveCousin();
+      if (!state.votes[uid]) state.votes[uid] = { up: [], down: [] };
+      const v = state.votes[uid];
+      const had = v[dir].includes(cousin);
+      v.up = v.up.filter(x => x !== cousin);
+      v.down = v.down.filter(x => x !== cousin);
+      if (!had) v[dir].push(cousin);
+      saveState();
+      renderPlanTab();
+    }
+
+    function moveStop(dayKey, idx, delta) {
+      const arr = state.days[dayKey];
+      const target = idx + delta;
+      if (!arr || target < 0 || target >= arr.length) return;
+      [arr[idx], arr[target]] = [arr[target], arr[idx]];
+      saveState();
+      renderPlanTab();
+    }
+
+    function removeStop(dayKey, idx) {
+      state.days[dayKey].splice(idx, 1);
+      saveState();
+      renderPlanTab();
+      showToast("Stop removed from itinerary");
+    }
+
+    // =========================================================================
+    // 9. SMART SWAP / ADD STOP DRAWER
+    // =========================================================================
+    const SWAP_CATS = ["All", "Sightseeing", "Trek", "Temple", "Cafe", "Food", "Nature", "Heritage", "Experience"];
+
+    function openSwapModal(dayKey, index) {
+      swapContext = { dayKey, index };
+      swapCat = "All";
+      const dayNum = String(dayKey).startsWith("3") ? 3 : Number(dayKey);
+      const currentStop = index !== null ? state.days[dayKey][index] : null;
+      const curPlace = currentStop ? PLACE_MAP[currentStop.placeId] : null;
+
+      document.getElementById("swapModalTitle").textContent = index !== null
+        ? `Swap "${curPlace ? curPlace.name : "Stop"}"`
+        : `Add Stop to ${DAY_META[dayNum].label} (${DAY_META[dayNum].date})`;
+      document.getElementById("swapModalSub").textContent = `Showing weekday closure warnings for ${DAY_META[dayNum].date}`;
+      document.getElementById("swapSearchInput").value = "";
+
+      document.getElementById("swapCatChips").innerHTML = SWAP_CATS.map(c => `
+        <button onclick="setSwapCat('${c}')" data-swapcat="${c}" class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition ${c === "All" ? "bg-[#0F766E] text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}">${c}</button>
+      `).join("");
+
+      document.getElementById("swapModal").classList.remove("hidden");
+      renderSwapList();
+    }
+
+    function setSwapCat(cat) {
+      swapCat = cat;
+      document.querySelectorAll("[data-swapcat]").forEach(btn => {
+        const act = btn.dataset.swapcat === cat;
+        btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition ${act ? "bg-[#0F766E] text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}`;
+      });
+      renderSwapList();
+    }
+
+    function renderSwapList() {
+      if (!swapContext) return;
+      const q = (document.getElementById("swapSearchInput").value || "").toLowerCase().trim();
+      const dayNum = String(swapContext.dayKey).startsWith("3") ? 3 : Number(swapContext.dayKey);
+      const curStop = swapContext.index !== null ? state.days[swapContext.dayKey][swapContext.index] : null;
+      const curCost = curStop ? (Number(curStop.cost) || 0) : 0;
+
+      const matches = WIKI_PLACES.filter(p => {
+        if (swapCat !== "All" && p.cat !== swapCat) return false;
+        if (q && !`${p.name} ${p.zone} ${p.cat} ${p.notes}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById("swapModalList").innerHTML = matches.map(p => {
+        const conflict = getClosureConflict(p, dayNum);
+        const delta = p.cost - curCost;
+        const deltaLabel = curStop
+          ? (delta === 0 ? "Same cost" : delta > 0 ? `+₹${delta}/pp` : `-₹${Math.abs(delta)}/pp`)
+          : (p.cost > 0 ? `₹${p.cost}/pp` : "Free");
+
+        return `
+          <div class="p-3 rounded-2xl border ${conflict ? "border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/20" : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50"} flex items-center gap-3">
+            ${renderArtwork(p, "w-16 h-16 rounded-xl")}
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-1.5">
+                <h4 class="text-xs sm:text-sm font-extrabold truncate">${esc(p.name)}</h4>
+              </div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${esc(p.zone)} · ${esc(p.cat)} · <span class="font-mono font-semibold">${deltaLabel}</span></div>
+              ${conflict ? `<div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950 text-[#E11D48] dark:text-rose-300 text-[10px] font-bold">${icon("alert", 11)} ${esc(conflict)}</div>` : ""}
+            </div>
+            <button onclick="applySwap('${p.id}')" class="h-9 px-3 rounded-xl ${conflict ? "bg-rose-600 text-white" : "bg-[#0F766E] text-white"} text-xs font-bold shrink-0">
+              ${swapContext.index !== null ? "Use" : "Add"}
+            </button>
+          </div>
+        `;
+      }).join("");
+      hydrateAllVisiblePhotos();
+    }
+
+    function applySwap(placeId) {
+      if (!swapContext) return;
+      const p = PLACE_MAP[placeId];
+      if (!p) return;
+      const { dayKey, index } = swapContext;
+      if (index !== null) {
+        const old = state.days[dayKey][index];
+        state.days[dayKey][index] = {
+          uid: old.uid,
+          placeId: p.id,
+          time: old.time,
+          dur: old.dur,
+          cost: p.cost,
+          tip: p.notes
+        };
+        showToast(`Swapped to ${p.name}`);
+      } else {
+        state.days[dayKey].push({
+          uid: "custom_" + Date.now(),
+          placeId: p.id,
+          time: "Flexible",
+          dur: 60,
+          cost: p.cost,
+          tip: p.notes
+        });
+        showToast(`Added ${p.name}`);
+      }
+      saveState();
+      closeModal("swapModal");
+      renderPlanTab();
+    }
+
+    // =========================================================================
+    // 10. TAB 2: WIKI (ALL 63 VERIFIED PLACES + DETAIL MODAL + 1-TAP ADD)
+    // =========================================================================
+    const WIKI_CATS = ["All", "Sightseeing", "Trek", "Temple", "Cafe", "Food", "Nature", "Heritage", "Walk", "Market", "Experience", "Stay", "Essential", "Closed/Alert"];
+
+    function renderWikiTab() {
+      const el = document.getElementById("tab-wiki");
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold">Verified Nainital & Bhimtal Wiki</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">All 63 source-checked spots, closures & January winter notes</p>
+            </div>
+          </div>
+
+          <input id="wikiSearchInput" type="text" value="${esc(wikiQuery)}" oninput="wikiQuery=this.value; renderWikiCardsOnly()" placeholder="Search places, momos, lakes, closures, phone..." class="w-full h-11 px-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:border-[#0F766E]" />
+
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+            ${WIKI_CATS.map(c => `
+              <button onclick="wikiCat='${c}'; renderWikiTab()" class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition ${wikiCat === c ? "bg-[#0F766E] text-white shadow-xs" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}">${c}</button>
+            `).join("")}
+          </div>
+
+          <div id="wikiCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+      `;
+      renderWikiCardsOnly();
+    }
+
+    function renderWikiCardsOnly() {
+      const grid = document.getElementById("wikiCardsGrid");
+      if (!grid) return;
+      const q = wikiQuery.toLowerCase().trim();
+      const filtered = WIKI_PLACES.filter(p => {
+        if (wikiCat === "Closed/Alert") {
+          if (!(p.status.includes("Closed") || p.status.includes("Conflict") || p.status.includes("Verify") || p.status.includes("Book"))) return false;
+        } else if (wikiCat !== "All" && p.cat !== wikiCat) {
+          return false;
+        }
+        if (q && !`${p.name} ${p.zone} ${p.cat} ${p.address} ${p.notes} ${p.phone}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full p-8 text-center text-sm text-slate-400">No places match your filter.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(p => {
+        const isAlert = p.status.includes("Closed") || p.status.includes("Conflict") || p.status.includes("Book");
+        return `
+          <div class="rounded-2xl bg-white dark:bg-[#111827] border ${p.status === "Closed Alert" ? "border-rose-300 dark:border-rose-800" : "border-slate-200/90 dark:border-slate-800"} overflow-hidden flex flex-col justify-between shadow-xs">
+            <div onclick="openDetailModal('${p.id}')" class="cursor-pointer">
+              ${renderArtwork(p, "w-full h-36", true, false)}
+              <div class="p-3.5 space-y-1.5">
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="text-sm font-extrabold leading-snug">${esc(p.name)}</h3>
+                  <span class="font-mono text-xs font-bold shrink-0 text-[#0F766E] dark:text-teal-400">${p.cost > 0 ? "₹" + p.cost : "Free"}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${p.status === "Closed Alert" ? "bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300" : isAlert ? "bg-amber-100 text-[#D97706] dark:bg-amber-950 dark:text-amber-300" : "bg-teal-50 text-[#0F766E] dark:bg-teal-950/80 dark:text-teal-300"}">${esc(p.status)}</span>
+                  ${p.closedDay && p.closedDay !== "None" && p.closedDay !== "Closed" ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300">Closed ${esc(p.closedDay)}</span>` : ""}
+                </div>
+                <p class="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">${esc(p.notes)}</p>
+              </div>
+            </div>
+            <div class="px-3.5 py-2.5 bg-slate-50/70 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <button onclick="openDetailModal('${p.id}')" class="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-[#0F766E]">Full Intel →</button>
+              <button onclick="quickAddToActiveDay('${p.id}')" class="h-8 px-3 rounded-xl bg-[#0F766E] text-white text-xs font-bold flex items-center gap-1">
+                ${icon("plus", 13)}<span>Add Day ${activeDay}</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+      hydrateAllVisiblePhotos();
+    }
+
+    function quickAddToActiveDay(placeId) {
+      const p = PLACE_MAP[placeId];
+      if (!p) return;
+      const conflict = getClosureConflict(p, activeDay);
+      const dayKey = getActiveDayKey(activeDay);
+      state.days[dayKey].push({
+        uid: "wiki_" + Date.now(),
+        placeId: p.id,
+        time: "Flexible",
+        dur: 60,
+        cost: p.cost,
+        tip: p.notes
+      });
+      saveState();
+      showToast(conflict ? `Added to Day ${activeDay} (⚠️ ${conflict})` : `Added ${p.name} to Day ${activeDay}`);
+    }
+
+    function openDetailModal(placeId) {
+      const p = PLACE_MAP[placeId];
+      if (!p) return;
+      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + (p.address || "Nainital"))}`;
+
+      document.getElementById("detailModalBody").innerHTML = `
+        ${renderArtwork(p, "w-full aspect-[16/9] rounded-2xl", true, true)}
+
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-[#0F766E] dark:bg-teal-950 dark:text-teal-300">${esc(p.status)}</span>
+            ${p.closedDay && p.closedDay !== "None" ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300">Closed: ${esc(p.closedDay)}</span>` : ""}
+          </div>
+          <h2 class="text-lg font-extrabold leading-tight">${esc(p.name)}</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">${esc(p.address || p.zone)}</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[10px] font-bold uppercase text-slate-400">Hours</div>
+            <div class="font-bold mt-0.5">${esc(p.hours || "Daylight")}</div>
+          </div>
+          <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[10px] font-bold uppercase text-slate-400">Est. Cost / Person</div>
+            <div class="font-mono font-extrabold text-sm text-[#0F766E] dark:text-teal-400 mt-0.5">${p.cost > 0 ? "₹" + p.cost + " / pp" : "Free Entry"}</div>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-teal-50/60 dark:bg-teal-950/30 border border-teal-200/70 dark:border-teal-800/50 space-y-1">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#0F766E] dark:text-teal-300">January 2027 Field Notes</div>
+          <p class="text-xs sm:text-sm leading-relaxed text-slate-700 dark:text-slate-200">${esc(p.notes)}</p>
+        </div>
+
+        <div class="flex flex-wrap gap-2 pt-1">
+          <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="flex-1 h-11 px-4 rounded-xl bg-[#0F766E] text-white text-xs font-bold flex items-center justify-center gap-1.5">
+            ${icon("pin", 15)}<span>Open in Google Maps</span>${icon("external", 13)}
+          </a>
+          ${p.phone ? `
+            <a href="tel:${esc(p.phone.replace(/\s+/g, ''))}" class="h-11 px-4 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+              ${icon("phone", 15)}<span>${esc(p.phone)}</span>
+            </a>
+          ` : ""}
+          <button onclick="quickAddToActiveDay('${p.id}'); closeModal('detailModal')" class="w-full h-11 rounded-xl border border-teal-600 text-[#0F766E] dark:text-teal-300 text-xs font-extrabold flex items-center justify-center gap-1.5">
+            ${icon("plus", 15)}<span>Add to Day ${activeDay} (${DAY_META[activeDay].date})</span>
+          </button>
+        </div>
+      `;
+      document.getElementById("detailModal").classList.remove("hidden");
+      hydrateAllVisiblePhotos();
+    }
+
+    // =========================================================================
+    // 11. TAB 3: COUSIN TRIP ROOM NOTES
+    // =========================================================================
+    const NOTE_TAGS = ["All", "Deadline", "Alert", "Question", "Idea"];
+
+    function renderNotesTab() {
+      const el = document.getElementById("tab-notes");
+      const cousin = getActiveCousin();
+      const filtered = state.notes.filter(n => noteFilter === "All" || n.tag === noteFilter);
+
+      el.innerHTML = `
+        <div class="space-y-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold">Cousin Trip Room</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Posting as <span class="font-bold text-[#0F766E] dark:text-teal-400">${esc(cousin)}</span> · Shared alerts, deadlines & questions</p>
+          </div>
+
+          <!-- Post New Note -->
+          <form onsubmit="addNote(event)" class="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div class="grid grid-cols-2 gap-2">
+              <select id="newNoteTag" class="h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold border border-slate-200 dark:border-slate-700">
+                <option value="Idea">💡 Idea</option>
+                <option value="Question">❓ Question</option>
+                <option value="Alert">⚠️ Alert</option>
+                <option value="Deadline">⏰ Deadline</option>
+              </select>
+              <select id="newNoteScope" class="h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold border border-slate-200 dark:border-slate-700">
+                <option value="All Days">All Days</option>
+                <option value="Day 1 · Mon Jan 4">Day 1 · Mon Jan 4</option>
+                <option value="Day 2 · Tue Jan 5">Day 2 · Tue Jan 5</option>
+                <option value="Day 3 · Wed Jan 6">Day 3 · Wed Jan 6</option>
+                <option value="Day 4 · Thu Jan 7">Day 4 · Thu Jan 7</option>
+              </select>
+            </div>
+            <div class="flex gap-2">
+              <input id="newNoteText" type="text" required placeholder="Drop a note for the cousins..." class="flex-1 h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:border-[#0F766E]" />
+              <button type="submit" class="h-11 px-4 rounded-xl bg-[#0F766E] text-white text-xs font-extrabold shrink-0">Post</button>
+            </div>
+          </form>
+
+          <!-- Filter Chips -->
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            ${NOTE_TAGS.map(t => `
+              <button onclick="noteFilter='${t}'; renderNotesTab()" class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 ${noteFilter === t ? "bg-[#0F766E] text-white" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}">${t}</button>
+            `).join("")}
+          </div>
+
+          <!-- Notes Feed -->
+          <div class="space-y-2.5">
+            ${filtered.map(n => {
+              const liked = (n.likes || []).includes(cousin);
+              const tagStyle = n.tag === "Deadline" ? "bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300" :
+                               n.tag === "Alert" ? "bg-amber-100 text-[#D97706] dark:bg-amber-950 dark:text-amber-300" :
+                               "bg-teal-50 text-[#0F766E] dark:bg-teal-950 dark:text-teal-300";
+              return `
+                <div class="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ${n.resolved ? "opacity-60" : ""} space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${tagStyle}">${esc(n.tag)}</span>
+                      <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">${esc(n.scope)}</span>
+                    </div>
+                    <span class="text-[11px] font-bold text-slate-400">by ${esc(n.author)}</span>
+                  </div>
+                  <p class="text-xs sm:text-sm leading-relaxed ${n.resolved ? "line-through" : ""}">${esc(n.text)}</p>
+                  <div class="flex items-center justify-between pt-1">
+                    <button onclick="toggleNoteLike('${n.id}')" class="h-8 px-2.5 rounded-lg border text-xs font-bold flex items-center gap-1 ${liked ? "bg-teal-600 text-white border-teal-600" : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"}">
+                      ${icon("thumbUp", 12)}<span>${(n.likes || []).length}</span>
+                    </button>
+                    <button onclick="toggleNoteResolved('${n.id}')" class="h-8 px-2.5 rounded-lg text-xs font-bold ${n.resolved ? "text-teal-600" : "text-slate-500 hover:text-slate-800"}">
+                      ${n.resolved ? "Reopen" : "✓ Mark Done"}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    function addNote(e) {
+      e.preventDefault();
+      const input = document.getElementById("newNoteText");
+      const text = input.value.trim();
+      if (!text) return;
+      state.notes.unshift({
+        id: "note_" + Date.now(),
+        author: getActiveCousin(),
+        tag: document.getElementById("newNoteTag").value,
+        scope: document.getElementById("newNoteScope").value,
+        text,
+        resolved: false,
+        likes: [getActiveCousin()],
+        ts: "Now"
+      });
+      saveState();
+      renderNavs();
+      renderNotesTab();
+      showToast("Note posted to Cousin Room");
+    }
+
+    function toggleNoteLike(id) {
+      const n = state.notes.find(x => x.id === id);
+      if (!n) return;
+      const c = getActiveCousin();
+      n.likes = n.likes || [];
+      if (n.likes.includes(c)) n.likes = n.likes.filter(x => x !== c);
+      else n.likes.push(c);
+      saveState();
+      renderNotesTab();
+    }
+
+    function toggleNoteResolved(id) {
+      const n = state.notes.find(x => x.id === id);
+      if (!n) return;
+      n.resolved = !n.resolved;
+      saveState();
+      renderNavs();
+      renderNotesTab();
+    }
+
+    // =========================================================================
+    // 12. TAB 4: BUDGET 4-WAY SPLIT + PACKING CHECKLIST
+    // =========================================================================
+    function renderBudgetTab() {
+      const el = document.getElementById("tab-budget");
+      const totalGroup = state.budget.reduce((acc, b) => acc + (Number(b.total) || 0), 0);
+      const perPerson = Math.round(totalGroup / 4);
+      const donePack = state.packing.filter(p => p.done).length;
+
+      // Calculate net balance per cousin
+      const paidMap = {};
+      state.cousins.forEach(c => { paidMap[c] = 0; });
+      state.budget.forEach(b => {
+        if (paidMap[b.paidBy] === undefined) paidMap[b.paidBy] = 0;
+        paidMap[b.paidBy] += Number(b.total) || 0;
+      });
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <!-- Budget Summary Card -->
+          <div class="p-4 rounded-2xl bg-gradient-to-br from-[#0F766E] to-teal-900 text-white shadow-md space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-teal-100">4-Cousin Trip Budget</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-white/15 font-mono text-[11px] font-bold">Split ÷ 4</span>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <div class="text-[11px] text-teal-100">Total Group Est.</div>
+                <div class="text-2xl font-mono font-extrabold">₹${totalGroup.toLocaleString("en-IN")}</div>
+              </div>
+              <div>
+                <div class="text-[11px] text-teal-100">Per Cousin Share</div>
+                <div class="text-2xl font-mono font-extrabold text-amber-300">₹${perPerson.toLocaleString("en-IN")}</div>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-2 border-t border-white/15 text-[11px]">
+              ${state.cousins.map(c => {
+                const net = (paidMap[c] || 0) - perPerson;
+                return `<div class="p-2 rounded-xl bg-black/20">
+                  <div class="font-bold truncate">${esc(c)}</div>
+                  <div class="font-mono text-[10px] ${net >= 0 ? "text-emerald-300" : "text-amber-200"}">
+                    ${net >= 0 ? `Gets ₹${net.toLocaleString("en-IN")}` : `Owes ₹${Math.abs(net).toLocaleString("en-IN")}`}
+                  </div>
+                </div>`;
+              }).join("")}
+            </div>
+          </div>
+
+          <!-- Expense Rows -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold">Expense Breakdown (Tap Amount to Edit)</h3>
+            </div>
+            ${state.budget.map((b, idx) => `
+              <div class="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-xs sm:text-sm font-extrabold">${esc(b.category)}</div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">${esc(b.note || "")}</div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <span class="text-xs font-mono text-slate-400">₹</span>
+                    <input type="number" value="${b.total}" onchange="updateBudgetAmount(${idx}, this.value)" class="w-24 h-9 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 font-mono text-xs font-bold text-right border border-slate-200 dark:border-slate-700" />
+                  </div>
+                </div>
+                <div class="flex items-center justify-between pt-1 text-xs">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-slate-400 text-[11px]">Paid by:</span>
+                    <select onchange="updateBudgetPayer(${idx}, this.value)" class="h-7 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">
+                      ${state.cousins.map(c => `<option value="${esc(c)}" ${b.paidBy === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+                    </select>
+                  </div>
+                  <button onclick="toggleBudgetSettled(${idx})" class="h-7 px-2.5 rounded-lg text-[11px] font-bold ${b.settled ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}">
+                    ${b.settled ? "✓ Settled" : "Mark Settled"}
+                  </button>
+                </div>
+              </div>
+            `).join("")}
+
+            <!-- Add Custom Expense -->
+            <form onsubmit="addExpense(event)" class="p-3 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row gap-2">
+              <input id="newExpCat" type="text" required placeholder="New expense (e.g. Bonfire / Paragliding)" class="flex-1 h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs" />
+              <div class="flex gap-2">
+                <input id="newExpAmt" type="number" required min="1" placeholder="₹ Total" class="w-28 h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 font-mono text-xs" />
+                <button type="submit" class="h-10 px-4 rounded-xl bg-[#0F766E] text-white text-xs font-bold shrink-0">Add</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- January Packing & Deadlines Checklist -->
+          <div class="space-y-2.5 pt-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold">January Packing & Deadlines</h3>
+              <span class="font-mono text-xs font-bold text-[#0F766E] dark:text-teal-400">${donePack}/${state.packing.length} Ready</span>
+            </div>
+
+            <div class="space-y-2">
+              ${state.packing.map((item, idx) => `
+                <label class="p-3 rounded-2xl bg-white dark:bg-[#111827] border ${item.cat === "Deadline" && !item.done ? "border-amber-300 dark:border-amber-800" : "border-slate-200 dark:border-slate-800"} flex items-center gap-3 cursor-pointer">
+                  <input type="checkbox" ${item.done ? "checked" : ""} onchange="togglePacking(${idx})" class="w-5 h-5 rounded accent-[#0F766E] shrink-0" />
+                  <div class="flex-1 min-w-0">
+                    <div class="text-xs sm:text-sm font-semibold ${item.done ? "line-through text-slate-400" : ""}">${esc(item.text)}</div>
+                    <span class="text-[10px] font-bold uppercase ${item.cat === "Deadline" ? "text-[#D97706]" : "text-slate-400"}">${esc(item.cat)}</span>
+                  </div>
+                </label>
+              `).join("")}
+            </div>
+
+            <form onsubmit="addPackingItem(event)" class="flex gap-2">
+              <input id="newPackText" type="text" required placeholder="Add packing or booking item..." class="flex-1 h-11 px-3.5 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-xs" />
+              <button type="submit" class="h-11 px-4 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold">Add</button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function updateBudgetAmount(idx, val) {
+      state.budget[idx].total = Math.max(0, Number(val) || 0);
+      saveState();
+      renderBudgetTab();
+    }
+
+    function updateBudgetPayer(idx, payer) {
+      state.budget[idx].paidBy = payer;
+      saveState();
+      renderBudgetTab();
+    }
+
+    function toggleBudgetSettled(idx) {
+      state.budget[idx].settled = !state.budget[idx].settled;
+      saveState();
+      renderBudgetTab();
+    }
+
+    function addExpense(e) {
+      e.preventDefault();
+      const cat = document.getElementById("newExpCat").value.trim();
+      const amt = Number(document.getElementById("newExpAmt").value) || 0;
+      if (!cat || amt <= 0) return;
+      state.budget.push({ id: "b_" + Date.now(), category: cat, total: amt, paidBy: getActiveCousin(), settled: false, note: "Added by " + getActiveCousin() });
+      saveState();
+      renderBudgetTab();
+      showToast("Expense added");
+    }
+
+    function togglePacking(idx) {
+      state.packing[idx].done = !state.packing[idx].done;
+      saveState();
+      renderBudgetTab();
+    }
+
+    function addPackingItem(e) {
+      e.preventDefault();
+      const text = document.getElementById("newPackText").value.trim();
+      if (!text) return;
+      state.packing.push({ id: "p_" + Date.now(), text, cat: "Gear", done: false });
+      saveState();
+      renderBudgetTab();
+    }
+
+    // =========================================================================
+    // 13. TAB 5: SYNC & SHARE (SINGLE SHARED GOOGLE SHEET + WHATSAPP LINK)
+    // =========================================================================
+    const APPS_SCRIPT_CODE = `function doGet(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("App_State") || ss.insertSheet("App_State");
+  var val = sheet.getRange("B2").getValue();
+  return ContentService.createTextOutput(val || "{}")
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("App_State") || ss.insertSheet("App_State");
+  sheet.getRange("A1:B1").setValues([["Key", "JSON_Payload"]]);
+  sheet.getRange("A2").setValue("MASTER_TRIP_STATE");
+  sheet.getRange("B2").setValue(e.postData.contents);
+  sheet.getRange("C2").setValue(new Date().toISOString());
+  return ContentService.createTextOutput(JSON.stringify({ ok: true }))
+    .setMimeType(ContentService.MimeType.JSON);
+}`;
+
+    function renderSyncTab() {
+      const el = document.getElementById("tab-sync");
+      el.innerHTML = `
+        <div class="space-y-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold">Live Sync & Cousin Sharing</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Works offline via localStorage + syncs across all 4 phones via Google Sheets</p>
+          </div>
+
+          <!-- Google Sheet Live Sync Card -->
+          <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-extrabold">1. Google Sheet Live Sync</span>
+              <span class="px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950 text-[#0F766E] dark:text-teal-300 text-[10px] font-bold">App_State!B2</span>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Connect your Google Sheet Web App URL so any vote, swap, note, or expense edit updates automatically across all 4 cousins on GitHub Pages.
+            </p>
+            <input id="sheetUrlInput" type="url" value="${esc(state.sheetUrl || "")}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
+            <div class="grid grid-cols-3 gap-2">
+              <button onclick="saveSheetUrl()" class="h-10 rounded-xl bg-[#0F766E] text-white text-xs font-bold">Save URL</button>
+              <button onclick="pullFromGoogleSheet(false)" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1">${icon("refresh", 13)}<span>Pull</span></button>
+              <button onclick="pushToGoogleSheet(false)" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1">${icon("cloud", 13)}<span>Push</span></button>
+            </div>
+            <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <span class="text-[11px] text-slate-500">Need the 15-line Apps Script for Extensions → Apps Script?</span>
+              <button onclick="copyText(APPS_SCRIPT_CODE, 'Apps Script copied!')" class="h-8 px-3 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1 shrink-0">
+                ${icon("copy", 12)}<span>Copy Script</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Instant WhatsApp / URL Hash Share -->
+          <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
+            <h3 class="text-sm font-extrabold">2. Instant WhatsApp Snapshot Link</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-300">Encodes your current itinerary, votes & budget directly into a shareable URL.</p>
+            <button onclick="copyShareUrl()" class="w-full h-11 rounded-xl bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 text-[#0F766E] dark:text-teal-300 text-xs font-extrabold flex items-center justify-center gap-2">
+              ${icon("share", 15)}<span>Copy Shareable Trip Link</span>
+            </button>
+          </div>
+
+          <!-- JSON Backup & Reset -->
+          <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
+            <h3 class="text-sm font-extrabold">3. Offline JSON Backup & Reset</h3>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="exportJson()" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Export JSON</button>
+              <button onclick="resetToDefault()" class="h-10 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 text-xs font-bold">Reset Default</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function saveSheetUrl() {
+      state.sheetUrl = (document.getElementById("sheetUrlInput").value || "").trim();
+      saveState(true);
+      if (state.sheetUrl) {
+        pullFromGoogleSheet(false);
+      } else {
+        setSyncBadge("offline", "Offline Ready");
+        showToast("Cleared Sheet URL");
+      }
+    }
+
+    function copyShareUrl() {
+      try {
+        const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+        const url = location.origin + location.pathname + "#state=" + b64;
+        copyText(url, "Shareable trip link copied!");
+      } catch (e) {
+        showToast("Could not encode link");
+      }
+    }
+
+    function exportJson() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "nainital_jan_2027_trip.json";
+      a.click();
+    }
+
+    function resetToDefault() {
+      if (!confirm("Reset itinerary, votes & budget back to verified Jan 4–7 defaults?")) return;
+      const keepUrl = state.sheetUrl;
+      state = createDefaultState();
+      state.sheetUrl = keepUrl;
+      saveState();
+      renderAll();
+      showToast("Reset to verified defaults");
+    }
+
+    // =========================================================================
+    // 14. QUICK CALLS MODAL & HELPERS
+    // =========================================================================
+    function openQuickCallsModal() {
+      document.getElementById("callsModalBody").innerHTML = QUICK_CALLS.map(sec => `
+        <div class="space-y-2">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">${esc(sec.group)}</div>
+          ${sec.items.map(item => `
+            <a href="tel:${esc(item.phone.replace(/\s+/g, ''))}" class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 hover:border-teal-500 transition">
+              <div class="min-w-0">
+                <div class="text-xs sm:text-sm font-extrabold truncate">${esc(item.name)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${esc(item.note)}</div>
+              </div>
+              <span class="px-3 py-2 rounded-xl bg-[#0F766E] text-white font-mono text-xs font-bold shrink-0 flex items-center gap-1.5">
+                ${icon("phone", 13)}<span>${esc(item.phone)}</span>
+              </span>
+            </a>
+          `).join("")}
+        </div>
+      `).join("");
+      document.getElementById("callsModal").classList.remove("hidden");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    function copyText(text, msg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(msg)).catch(() => fallbackCopy(text, msg));
+      } else {
+        fallbackCopy(text, msg);
+      }
+    }
+
+    function fallbackCopy(text, msg) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+      showToast(msg);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+    }
+
+    function renderActiveTab() {
+      if (activeTab === "plan") renderPlanTab();
+      else if (activeTab === "wiki") renderWikiTab();
+      else if (activeTab === "notes") renderNotesTab();
+      else if (activeTab === "budget") renderBudgetTab();
+      else if (activeTab === "sync") renderSyncTab();
+    }
+
+    function renderAll() {
+      renderCousinSwitcher();
+      renderNavs();
+      renderActiveTab();
+    }
+
+    // Boot
+    initTheme();
+    renderAll();
+    if (state.sheetUrl) {
+      pullFromGoogleSheet(true);
+      setInterval(() => pullFromGoogleSheet(true), 20000);
+    }
+  </script>
+</body>
+</html>
