@@ -62,7 +62,7 @@ Any future edits in Antigravity **must preserve** these verified January 2027 op
 1. **Wire Live Google Sheet URL (2 Minutes):**
    - Open your Google Sheet → **Extensions → Apps Script** → paste `APPS_SCRIPT_CODE` (available in the app's **Sync** tab via *Copy Script*).
    - Click **Deploy → New deployment → Web app** (*Execute as:* **Me**, *Who has access:* **Anyone**).
-   - Paste the resulting `https://script.google.com/macros/s/.../exec` URL into `const DEFAULT_SHEET_WEBAPP_URL = "..."` near line 137 of `index.html`.
+   - Paste the resulting `https://script.google.com/macros/s/.../exec` URL into `const DEFAULT_SHEET_WEBAPP_URL = "..."` near line 194 of `index.html`.
 2. **Deploy to GitHub Pages:**
    - Push `index.html` (and optionally `plan.md`) to your GitHub repository (`main` branch, root `/`).
    - Enable **Settings → Pages → Deploy from a branch (`main` / `/ (root)`)**.
