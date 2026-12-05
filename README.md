@@ -2,6 +2,8 @@
 
 Zero-build, mobile-first static web app for a 4-cousin winter trip (`Dehradun → Nainital → Bhimtal → Dehradun`).
 
+**Live GitHub Pages URL (once Pages is enabled on `main`):** https://mohitmb0211.github.io/nainital-winter-trip-planner/
+
 ## Features
 - **Plan:** 4-day itinerary with Day 3 **Clear Sky ↔ Snow Backup** toggle, weekday closure validator, cousin 👍/👎 voting, and Smart Swap drawer.
 - **Wiki (63 Verified Places + 3 Logistics Stops):** Searchable directory with closure alerts, Google Maps links, 1-tap `tel:` numbers, and hybrid inline SVG + Wikimedia Commons photos.
