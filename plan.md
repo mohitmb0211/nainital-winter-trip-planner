@@ -3,17 +3,18 @@
 **Target IDE / Agent:** Antigravity  
 **Current Date:** December 6, 2026  
 **Trip Window:** Monday, Jan 4 – Thursday, Jan 7, 2027 (4 Cousins · Dehradun → Nainital → Bhimtal → Dehradun)  
-**Primary Deliverable:** `index.html` (Zero-build, single-file static web app ready for GitHub Pages)
+**Primary Deliverable:** `index.html` + `styles.css` + `app.js` (Zero-build, CSP-hardened static web app live on GitHub Pages)
 
 ---
 
 ## 1. Current State & What Is Already Built
 
-The entire application has been engineered, data-verified across 7 research batches (70/70 raw entries distilled into **63 verified Wiki places + 3 logistics stops = 66 total entries**), and packaged into a self-contained **`index.html`**:
+The entire application has been engineered, data-verified across 7 research batches (70/70 raw entries distilled into **63 verified Wiki places + 3 logistics stops = 66 total entries**), and hardened into a zero-build static bundle (**`index.html`**, **`styles.css`**, **`app.js`**):
 
-1. **Single-File Architecture (`index.html`):**
-   - Uses Tailwind CSS (CDN), Google Fonts (`Plus Jakarta Sans`, `Inter`, `JetBrains Mono`), and 100% vanilla ES6+ JavaScript.
-   - Zero build tools (`npm`/`vite` not required)—pushing `index.html` directly to a GitHub repository root deploys immediately via GitHub Pages.
+1. **CSP-Hardened Static Architecture (`index.html` + `styles.css` + `app.js`):**
+   - Zero third-party JS CDNs (`styles.css` precompiled locally), zero inline scripts/event handlers (`script-src 'self'`, `style-src 'self' https://fonts.googleapis.com`, `connect-src https://script.google.com https://script.googleusercontent.com`), `referrer: no-referrer`, and frame-busting clickjacking guard.
+   - Strict `sanitizeState()` schema validation + prototype-pollution stripping on `#state=`, `localStorage`, and remote Google Sheet payloads; `#state=` links cannot hijack `sheetUrl`.
+   - Zero build tools (`npm`/`vite` not required)—deploys directly from `main` / root on GitHub Pages (`https://mohitmb0211.github.io/nainital-winter-trip-planner/`).
 2. **Zero-Broken-Image Hybrid Media Engine:**
    - Every place card, swap drawer row, and detail modal cover renders an instant **12-scene inline SVG editorial illustration** (`buildEditorialSvg`) with unique gradient IDs.
    - A 3-at-a-time queued `new Image()` preloader (`hydrateAllVisiblePhotos` / `pumpPhotoQueue`) fetches exact-case **Wikimedia Commons** photographs (`PHOTO_MAP`) with `referrerpolicy="no-referrer"` and fades them in smoothly on `onload`.
@@ -62,11 +63,10 @@ Any future edits in Antigravity **must preserve** these verified January 2027 op
 1. **Wire Live Google Sheet URL (2 Minutes):**
    - Open your Google Sheet → **Extensions → Apps Script** → paste `APPS_SCRIPT_CODE` (available in the app's **Sync** tab via *Copy Script*).
    - Click **Deploy → New deployment → Web app** (*Execute as:* **Me**, *Who has access:* **Anyone**).
-   - Paste the resulting `https://script.google.com/macros/s/.../exec` URL into `const DEFAULT_SHEET_WEBAPP_URL = "..."` near line 194 of `index.html`.
-2. **Deploy to GitHub Pages:**
-   - Push `index.html` (and optionally `plan.md`) to your GitHub repository (`main` branch, root `/`).
-   - Enable **Settings → Pages → Deploy from a branch (`main` / `/ (root)`)**.
-   - Share the live `https://<username>.github.io/<repo>/` URL in the cousins' WhatsApp group.
+   - Paste the resulting `https://script.google.com/macros/s/.../exec` URL into `const DEFAULT_SHEET_WEBAPP_URL = "..."` near line 28 of `app.js`.
+2. **Deploy to GitHub Pages (LIVE):**
+   - Repository: `https://github.com/mohitmb0211/nainital-winter-trip-planner`
+   - Live Site: `https://mohitmb0211.github.io/nainital-winter-trip-planner/`
 3. **Optional Post-Deploy Enhancements (If Needed Later):**
    - Add a `manifest.json` + service worker (`sw.js`) if you want full "Add to Home Screen" PWA installability on iOS/Android.
    - Update `stay_classic` / `stay_shervani` in `WIKI_PLACES` and `hotel_base` in `LOGISTICS_STOPS` once your cousin confirms the exact booked hotel name and phone number.

@@ -2,7 +2,13 @@
 
 Zero-build, mobile-first static web app for a 4-cousin winter trip (`Dehradun → Nainital → Bhimtal → Dehradun`).
 
-**Live GitHub Pages URL (once Pages is enabled on `main`):** https://mohitmb0211.github.io/nainital-winter-trip-planner/
+**Live GitHub Pages URL:** https://mohitmb0211.github.io/nainital-winter-trip-planner/
+
+## Security & Hardening
+- Strict Content Security Policy (`script-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `connect-src` locked to `script.google.com` & `script.googleusercontent.com`)
+- Zero third-party JavaScript CDNs (standalone `styles.css` + delegated `app.js` with no inline handlers)
+- `<meta name="referrer" content="no-referrer">` + frame-busting clickjacking guard
+- Strict `sanitizeState()` schema + prototype-pollution validation on `#state=` links, `localStorage`, and remote Sheet JSON; `#state=` links cannot overwrite `sheetUrl`
 
 ## Features
 - **Plan:** 4-day itinerary with Day 3 **Clear Sky ↔ Snow Backup** toggle, weekday closure validator, cousin 👍/👎 voting, and Smart Swap drawer.
@@ -18,4 +24,4 @@ Zero-build, mobile-first static web app for a 4-cousin winter trip (`Dehradun �
 ## Optional Google Sheet Live Sync Setup
 1. Open your Google Sheet → **Extensions → Apps Script**.
 2. Paste the script from the app's **Sync** tab (**Copy Script**) and deploy as a **Web app** (*Execute as:* **Me**, *Who has access:* **Anyone**).
-3. Either paste the `/exec` URL in the **Sync** tab or set `DEFAULT_SHEET_WEBAPP_URL` in `index.html`.
+3. Either paste the `/exec` URL in the **Sync** tab or set `DEFAULT_SHEET_WEBAPP_URL` in `app.js`.
