@@ -451,6 +451,7 @@ img,svg{display:block;vertical-align:middle;}
 .bg-white\/60{background-color:rgb(255 255 255 / 0.6);}
 .dark .dark\:bg-\[\#111827\]\/50{background-color:rgb(17 24 39 / 0.5);}
 .max-h-\[92vh\]{max-height:92vh;}
+.max-h-48{max-height:12rem;}
 .pl-1\.5{padding-left:0.375rem;}
 .pr-3{padding-right:0.75rem;}
 .pt-3{padding-top:0.75rem;}

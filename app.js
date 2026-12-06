@@ -651,7 +651,7 @@
 
     if (!isNaini) {
       return {
-        updatedAt: Date.now(),
+        updatedAt: 0,
         cousins: ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
         activeCousinIdx: 0,
         day3Mode: "clear",
@@ -676,7 +676,7 @@
     }
 
     return {
-      updatedAt: Date.now(),
+      updatedAt: 0,
       cousins: ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
       activeCousinIdx: 0,
       day3Mode: "clear",
@@ -1005,6 +1005,17 @@
     );
   }
 
+  function parseTs(v) {
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) return n;
+    const d = Date.parse(String(v || ""));
+    return Number.isFinite(d) ? d : 0;
+  }
+
+  let lastDbCounts = null;
+  let lastDbQueryResult = null;
+
   async function pushToGoogleSheet(silent = false) {
     const url = cleanStr(state.sheetUrl || portalMeta.sheetUrl, 300, "");
     if (!isValidAppsScriptUrl(url)) {
@@ -1020,7 +1031,9 @@
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
           action: "save",
-          city: city.module,
+          city_id: city.id,
+          city: city.id,
+          cityMeta: city,
           pin: portalMeta.accessPin || "",
           themePreset: portalMeta.brandPreset,
           state: payloadState,
@@ -1036,8 +1049,12 @@
         if (!silent) showToast(cleanStr(parsed.error, 120, "Sheet rejected save — check Access PIN"));
         return;
       }
-      setSyncBadge("live", "Live Sheet");
-      if (!silent) showToast(`Synced ${city.name} live to Trip Planner Sheet!`);
+      if (isPlainObject(parsed) && isPlainObject(parsed.counts)) {
+        lastDbCounts = parsed.counts;
+      }
+      setSyncBadge("live", "Live Multi-DB");
+      if (!silent) showToast(`Synced ${city.name} rows to Multi-DB Sheet!`);
+      if (activeTab === "sync") renderSyncTab();
     } catch (err) {
       setSyncBadge("error", "Sync Retry");
       if (!silent) showToast("Could not reach Sheet URL — saved locally");
@@ -1061,18 +1078,24 @@
     if (isPlainObject(data) && Array.isArray(data.cities)) {
       for (const rc of data.cities.slice(0, 20)) {
         if (!isPlainObject(rc)) continue;
-        const cid = cleanStr(rc.id, 32, "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
-        const cname = cleanStr(rc.name, 36, "");
+        const cid = cleanStr(rc.city_id || rc.id, 32, "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+        const cname = cleanStr(rc.city_name || rc.name, 36, "");
         if (!cid || !cname) continue;
-        if (!portalMeta.cities.some((c) => c.id === cid)) {
+        const existing = portalMeta.cities.find((c) => c.id === cid);
+        if (!existing) {
           portalMeta.cities.push({
             id: cid,
             name: cname,
-            module: cleanStr(rc.module, 36, cname) || cname,
+            module: cleanStr(rc.module || cname, 36, cname) || cname,
             dates: cleanStr(rc.dates, 28, "Flexible") || "Flexible",
             subtitle: cleanStr(rc.subtitle, 48, "4 Cousins") || "4 Cousins"
           });
           metaChanged = true;
+        } else {
+          const nextDates = cleanStr(rc.dates, 28, existing.dates);
+          const nextSub = cleanStr(rc.subtitle, 48, existing.subtitle);
+          if (nextDates && nextDates !== existing.dates) { existing.dates = nextDates; metaChanged = true; }
+          if (nextSub && nextSub !== existing.subtitle) { existing.subtitle = nextSub; metaChanged = true; }
         }
       }
     }
@@ -1089,18 +1112,21 @@
       return;
     }
     const city = getActiveCity();
-    setSyncBadge("syncing", "Checking...");
+    setSyncBadge("syncing", "Querying DB...");
     try {
       const pinParam = portalMeta.accessPin ? `&pin=${encodeURIComponent(portalMeta.accessPin)}` : "";
-      const res = await fetch(`${url}?city=${encodeURIComponent(city.module)}${pinParam}&t=${Date.now()}`);
+      const res = await fetch(`${url}?action=query&city_id=${encodeURIComponent(city.id)}&city=${encodeURIComponent(city.module)}${pinParam}&t=${Date.now()}`);
       if (!res.ok) throw new Error("HTTP " + res.status);
       const txt = await res.text();
-      if (txt.length > MAX_STATE_HASH_LEN * 2) throw new Error("Payload too large");
+      if (txt.length > MAX_STATE_HASH_LEN * 3) throw new Error("Payload too large");
       const data = safeJsonParse(txt);
       if (isPlainObject(data) && data.ok === false) {
         setSyncBadge("error", "PIN Needed");
         if (!silent) showToast(cleanStr(data.error, 120, "Access PIN required in Sync tab"));
         return;
+      }
+      if (isPlainObject(data) && isPlainObject(data.counts)) {
+        lastDbCounts = data.counts;
       }
       applyRemoteRegistry(data);
       let remote = data;
@@ -1111,7 +1137,10 @@
           remote = safeJsonParse(data.payload);
         }
       }
-      if (isPlainObject(remote) && remote.days && (!state.updatedAt || (Number(remote.updatedAt) > state.updatedAt))) {
+      const remoteTs = parseTs(remote && remote.updatedAt);
+      const localTs = parseTs(state.updatedAt);
+      const shouldApply = isPlainObject(remote) && remote.days && (localTs === 0 || remoteTs > localTs || (!silent && remoteTs >= localTs));
+      if (shouldApply) {
         const keepIdx = state.activeCousinIdx;
         const keepUrl = state.sheetUrl || portalMeta.sheetUrl;
         state = sanitizeState(remote, state, false);
@@ -1119,14 +1148,15 @@
         state.sheetUrl = keepUrl;
         localStorage.setItem(getCityStorageKey(city.id), JSON.stringify(state));
         renderAll();
-        if (!silent) showToast(`Pulled latest ${city.name} updates from Sheet!`);
+        if (!silent) showToast(`Queried ${city.name} rows from Multi-DB Sheet!`);
       } else if (!silent) {
-        showToast("Already up to date with Google Sheet");
+        if (activeTab === "sync") renderSyncTab();
+        showToast("Already up to date with Multi-DB Sheet");
       }
-      setSyncBadge("live", "Live Sheet");
+      setSyncBadge("live", "Live Multi-DB");
     } catch (err) {
       setSyncBadge("error", "Offline");
-      if (!silent) showToast("Sheet pull failed — using offline copy");
+      if (!silent) showToast("Sheet query failed — using offline copy");
     }
   }
 
@@ -1235,8 +1265,9 @@
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
             action: "addCity",
+            city_id: newCity.id,
             pin: portalMeta.accessPin || "",
-            city: newCity.module,
+            city: newCity.id,
             cityMeta: newCity,
             state: payloadState
           })
@@ -1348,9 +1379,10 @@
   }
 
   function switchTab(tabId) {
-    if (!getNavItems().some((n) => n.id === tabId)) return;
+    const items = getNavItems();
+    if (!items.some((n) => n.id === tabId)) return;
     activeTab = tabId;
-    NAV_ITEMS.forEach((n) => {
+    items.forEach((n) => {
       const sec = document.getElementById("tab-" + n.id);
       if (sec) sec.classList.toggle("hidden", n.id !== tabId);
     });
@@ -2105,11 +2137,11 @@
     el.innerHTML = `
       <div class="space-y-4">
         <div>
-          <h2 class="text-base sm:text-lg font-extrabold">Cousin Trip Room</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Posting as <span class="font-bold text-[#0F766E] dark:text-teal-400">${esc(cousin)}</span> · Shared alerts, deadlines & questions</p>
+          <h2 class="text-base sm:text-lg font-extrabold">${esc(getActiveCity().name)} · Cousin Trip Room</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Posting as <span class="font-bold brand-text">${esc(cousin)}</span> · Queryable rows in <span class="font-mono">_Notes</span> (${esc(getActiveCity().id)})</p>
         </div>
 
-        <form data-submit-action="add-note" class="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-2.5">
+        <form data-submit-action="add-note" class="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-2.5">
           <div class="grid grid-cols-2 gap-2">
             <select id="newNoteTag" class="h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold border border-slate-200 dark:border-slate-700">
               <option value="Idea">💡 Idea</option>
@@ -2119,10 +2151,10 @@
             </select>
             <select id="newNoteScope" class="h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold border border-slate-200 dark:border-slate-700">
               <option value="All Days">All Days</option>
-              <option value="Day 1 · Mon Jan 4">Day 1 · Mon Jan 4</option>
-              <option value="Day 2 · Tue Jan 5">Day 2 · Tue Jan 5</option>
-              <option value="Day 3 · Wed Jan 6">Day 3 · Wed Jan 6</option>
-              <option value="Day 4 · Thu Jan 7">Day 4 · Thu Jan 7</option>
+              ${[1, 2, 3, 4].map((d) => {
+                const m = getDayMeta(d);
+                return `<option value="${esc(m.label + " · " + m.date)}">${esc(m.label + " · " + m.date)}</option>`;
+              }).join("")}
             </select>
           </div>
           <div class="flex gap-2">
@@ -2383,17 +2415,25 @@
   }
 
   // =========================================================================
-  // 13. TAB 5: SYNC, REMOTE DB & PRIVATE AI APPS SCRIPT
+  // 13. TAB 5: MULTI-DB RELATIONAL SYNC, QUERY ENGINE & PRIVATE AI APPS SCRIPT
   // =========================================================================
-  const APPS_SCRIPT_CODE = `function jsonOut_(obj) {
+  const APPS_SCRIPT_CODE = `var BUILTIN_NAINITAL_IDS = {
+  dehradun_drive: 1, hotel_base: 1, dehradun_return: 1, naini_lake: 1, naina_devi: 1,
+  mall_road: 1, thf_lakehouse: 1, luckies_cafe: 1, snow_view: 1, zoo: 1, anupam: 1,
+  eco_caves: 1, aries_observatory: 1, zoobys: 1, naina_peak: 1, cafe_chica: 1,
+  st_john: 1, hanuman_garhi: 1, cafe_lakeside: 1, himalaya_darshan: 1, pangot: 1,
+  sariyatal: 1, woodland_waterfall: 1, raj_bhawan: 1, kainchi_dham: 1, iheart_cafe: 1, bhimtal: 1
+};
+
+function jsonOut_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-function getCityTab_(e, parsed) {
-  var raw = (parsed && parsed.city) || (e && e.parameter && e.parameter.city) || "Nainital";
-  var clean = String(raw).replace(/[^a-zA-Z0-9 _-]/g, "").trim();
-  return clean || "Nainital";
+function getCityId_(e, parsed) {
+  var raw = (parsed && (parsed.city_id || parsed.city)) || (e && e.parameter && (e.parameter.city_id || e.parameter.city)) || "nainital";
+  var clean = String(raw).toLowerCase().replace(/[^a-z0-9_-]/g, "").trim();
+  return clean || "nainital";
 }
 
 function checkPin_(e, parsed) {
@@ -2403,23 +2443,149 @@ function checkPin_(e, parsed) {
   return String(got) === String(reqPin);
 }
 
-function readCities_(ss) {
-  var sh = ss.getSheetByName("_Cities");
-  if (!sh || sh.getLastRow() < 2) return [];
-  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues();
+function safeParseJson_(val, fallback) {
+  if (val === null || val === undefined || val === "") return fallback;
+  if (typeof val === "object") return val;
+  var s = String(val).trim();
+  if (!s || (s.charAt(0) !== "{" && s.charAt(0) !== "[")) return fallback;
+  try { return JSON.parse(s); } catch (err) { return fallback; }
+}
+
+function readTableObjects_(ss, sheetName, cityId) {
+  var sh = ss.getSheetByName(sheetName);
+  if (!sh || sh.getLastRow() < 1) return { headers: [], rows: [] };
+  var vals = sh.getDataRange().getValues();
+  if (!vals.length) return { headers: [], rows: [] };
+  var headers = vals[0].map(function (h) { return String(h || "").trim(); });
+  var cityCol = headers.indexOf("city_id");
+  var targetCity = cityId ? String(cityId).toLowerCase() : "";
   var out = [];
-  for (var i = 0; i < rows.length; i++) {
-    if (rows[i][0] && rows[i][1]) {
-      out.push({
-        id: String(rows[i][0]),
-        name: String(rows[i][1]),
-        module: String(rows[i][2] || rows[i][1]),
-        dates: String(rows[i][3] || "Flexible"),
-        subtitle: String(rows[i][4] || "4 Cousins")
-      });
+  for (var r = 1; r < vals.length; r++) {
+    var row = vals[r];
+    if (row.join("") === "") continue;
+    if (targetCity && cityCol !== -1 && String(row[cityCol]).toLowerCase().trim() !== targetCity) continue;
+    var obj = {};
+    for (var c = 0; c < headers.length; c++) {
+      var h = headers[c];
+      if (!h) continue;
+      var cell = row[c];
+      if (h.slice(-5) === "_json") {
+        obj[h] = safeParseJson_(cell, h.indexOf("meta") !== -1 ? {} : []);
+      } else {
+        obj[h] = cell;
+      }
+    }
+    out.push(obj);
+  }
+  return { headers: headers, rows: out };
+}
+
+function ensureSheetHeaders_(ss, sheetName, defaultHeaders) {
+  var sh = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
+  if (sh.getLastRow() < 1) {
+    sh.getRange(1, 1, 1, defaultHeaders.length).setValues([defaultHeaders]);
+    return sh;
+  }
+  return sh;
+}
+
+function writePartitionedTable_(ss, sheetName, defaultHeaders, cityId, newObjs) {
+  var sh = ensureSheetHeaders_(ss, sheetName, defaultHeaders);
+  var vals = sh.getDataRange().getValues();
+  var headers = vals[0].map(function (h) { return String(h || "").trim(); });
+  if (!headers.length || !headers[0]) headers = defaultHeaders.slice();
+  var cityCol = headers.indexOf("city_id");
+  var kept = [];
+  for (var r = 1; r < vals.length; r++) {
+    if (vals[r].join("") === "") continue;
+    if (cityCol === -1 || String(vals[r][cityCol]).toLowerCase().trim() !== cityId) {
+      kept.push(vals[r]);
     }
   }
-  return out;
+  var appended = (newObjs || []).map(function (obj) {
+    return headers.map(function (h) {
+      if (h === "city_id") return cityId;
+      var v = obj[h];
+      if (v === undefined || v === null) return "";
+      if (h.slice(-5) === "_json") return typeof v === "string" ? v : JSON.stringify(v);
+      return v;
+    });
+  });
+  var all = [headers].concat(kept).concat(appended);
+  sh.clearContents();
+  if (all.length > 0) {
+    sh.getRange(1, 1, all.length, headers.length).setValues(all);
+  }
+}
+
+function upsertRowById_(ss, sheetName, defaultHeaders, cityId, obj) {
+  var sh = ensureSheetHeaders_(ss, sheetName, defaultHeaders);
+  var vals = sh.getDataRange().getValues();
+  var headers = vals[0].map(function (h) { return String(h || "").trim(); });
+  var cityCol = headers.indexOf("city_id");
+  var idKey = headers.indexOf("id") !== -1 ? "id" : (headers.indexOf("uid") !== -1 ? "uid" : headers[0]);
+  var idCol = headers.indexOf(idKey);
+  var matchId = String(obj[idKey] || "");
+  var serialized = headers.map(function (h) {
+    if (h === "city_id") return cityId;
+    var v = obj[h];
+    if (v === undefined || v === null) return "";
+    if (h.slice(-5) === "_json") return typeof v === "string" ? v : JSON.stringify(v);
+    return v;
+  });
+  if (matchId && idCol !== -1) {
+    for (var r = 1; r < vals.length; r++) {
+      var sameCity = cityCol === -1 || String(vals[r][cityCol]).toLowerCase().trim() === cityId;
+      if (sameCity && String(vals[r][idCol]) === matchId) {
+        sh.getRange(r + 1, 1, 1, headers.length).setValues([serialized]);
+        return;
+      }
+    }
+  }
+  sh.appendRow(serialized);
+}
+
+function upsertPlacesPartition_(ss, cityId, placesList) {
+  var headers = ["city_id", "id", "name", "cat", "zone", "rating", "closedDay", "hours", "cost", "phone", "address", "status", "famous", "notes", "sourceUrl"];
+  for (var i = 0; i < (placesList || []).length; i++) {
+    upsertRowById_(ss, "_Places", headers, cityId, placesList[i]);
+  }
+}
+
+function readCities_(ss) {
+  var q = readTableObjects_(ss, "_Cities", "");
+  return q.rows.map(function (r) {
+    var cid = String(r.city_id || r.id || "").toLowerCase();
+    var cname = String(r.city_name || r.name || cid);
+    return {
+      city_id: cid,
+      id: cid,
+      city_name: cname,
+      name: cname,
+      module: cname,
+      dates: String(r.dates || "Flexible"),
+      subtitle: String(r.subtitle || "4 Cousins"),
+      cousins: Array.isArray(r.cousins_json) ? r.cousins_json : null,
+      dayMeta: r.day_meta_json && typeof r.day_meta_json === "object" ? r.day_meta_json : null,
+      day3_mode: String(r.day3_mode || "clear"),
+      updated_at: r.updated_at || 0
+    };
+  }).filter(function (c) { return !!c.id; });
+}
+
+function upsertCityRegistry_(ss, cityId, cm, st, nowVal) {
+  var headers = ["city_id", "city_name", "dates", "subtitle", "cousins_json", "day_meta_json", "day3_mode", "active", "updated_at"];
+  upsertRowById_(ss, "_Cities", headers, cityId, {
+    city_id: cityId,
+    city_name: (cm && (cm.city_name || cm.name)) || cityId.charAt(0).toUpperCase() + cityId.slice(1),
+    dates: (cm && cm.dates) || "Flexible",
+    subtitle: (cm && cm.subtitle) || "4 Cousins",
+    cousins_json: (st && st.cousins) || ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
+    day_meta_json: (cm && cm.dayMeta) || {},
+    day3_mode: (st && st.day3Mode) || "clear",
+    active: true,
+    updated_at: nowVal
+  });
 }
 
 function readTheme_(ss) {
@@ -2431,6 +2597,128 @@ function readTheme_(ss) {
     if (rows[i][0]) theme[String(rows[i][0])] = String(rows[i][1] || "");
   }
   return theme;
+}
+
+function readSchemaMap_(ss) {
+  var q = readTableObjects_(ss, "_Schema", "");
+  var schema = {};
+  for (var i = 0; i < q.rows.length; i++) {
+    var r = q.rows[i];
+    var t = String(r.table_name || "_Places");
+    if (!schema[t]) schema[t] = [];
+    schema[t].push({ field: r.field, type: r.type, required: r.required, allowed: r.allowed_or_bounds });
+  }
+  return schema;
+}
+
+function buildStateFromDB_(ss, cityId, citiesList) {
+  var cityRow = null;
+  for (var i = 0; i < citiesList.length; i++) {
+    if (citiesList[i].id === cityId) { cityRow = citiesList[i]; break; }
+  }
+  var placesQ = readTableObjects_(ss, "_Places", cityId);
+  var itinQ = readTableObjects_(ss, "_Itinerary", cityId);
+  var notesQ = readTableObjects_(ss, "_Notes", cityId);
+  var budgetQ = readTableObjects_(ss, "_Budget", cityId);
+  var packQ = readTableObjects_(ss, "_Packing", cityId);
+
+  var counts = {
+    places: placesQ.rows.length,
+    stops: itinQ.rows.length,
+    notes: notesQ.rows.length,
+    budget: budgetQ.rows.length,
+    packing: packQ.rows.length
+  };
+
+  if (counts.stops + counts.notes + counts.budget + counts.packing + counts.places === 0) {
+    return { state: null, counts: counts };
+  }
+
+  var days = { "1": [], "2": [], "3_clear": [], "3_snow": [], "4": [] };
+  var votes = {};
+  itinQ.rows.sort(function (a, b) { return (Number(a.slot_order) || 0) - (Number(b.slot_order) || 0); });
+  for (var j = 0; j < itinQ.rows.length; j++) {
+    var s = itinQ.rows[j];
+    var dk = String(s.day_key || "1");
+    if (!days[dk]) continue;
+    var uid = String(s.uid || ("s_" + j));
+    days[dk].push({
+      uid: uid,
+      placeId: String(s.place_id || ""),
+      time: String(s.time || "Flexible"),
+      dur: Number(s.dur) || 60,
+      cost: Number(s.cost) || 0,
+      tip: String(s.tip || "")
+    });
+    var up = Array.isArray(s.votes_up_json) ? s.votes_up_json : [];
+    var down = Array.isArray(s.votes_down_json) ? s.votes_down_json : [];
+    if (up.length || down.length) votes[uid] = { up: up, down: down };
+  }
+
+  var customPlaces = [];
+  for (var p = 0; p < placesQ.rows.length; p++) {
+    var pr = placesQ.rows[p];
+    if (cityId === "nainital" && BUILTIN_NAINITAL_IDS[String(pr.id)]) continue;
+    if (pr.id && pr.name) {
+      customPlaces.push({
+        id: String(pr.id),
+        name: String(pr.name),
+        cat: String(pr.cat || "Cafe"),
+        zone: String(pr.zone || ""),
+        rating: pr.rating !== "" && pr.rating !== null ? Number(pr.rating) : null,
+        closedDay: String(pr.closedDay || "None"),
+        hours: String(pr.hours || ""),
+        cost: Number(pr.cost) || 0,
+        phone: String(pr.phone || ""),
+        address: String(pr.address || ""),
+        status: String(pr.status || "Verified"),
+        famous: String(pr.famous || ""),
+        notes: String(pr.notes || ""),
+        sourceUrl: String(pr.sourceUrl || ""),
+        isCustom: true
+      });
+    }
+  }
+
+  var stateObj = {
+    updatedAt: (cityRow && cityRow.updated_at) || Date.now(),
+    cousins: (cityRow && cityRow.cousins) || ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
+    day3Mode: (cityRow && cityRow.day3_mode) || "clear",
+    customPlaces: customPlaces,
+    days: days,
+    votes: votes,
+    notes: notesQ.rows.map(function (n) {
+      return {
+        id: String(n.id || ""),
+        author: String(n.author || "Cousin"),
+        tag: String(n.tag || "Idea"),
+        scope: String(n.scope || "All Days"),
+        text: String(n.text || ""),
+        resolved: String(n.resolved).toUpperCase() === "TRUE" || n.resolved === true,
+        likes: Array.isArray(n.likes_json) ? n.likes_json : [],
+        ts: String(n.ts || "Now")
+      };
+    }),
+    budget: budgetQ.rows.map(function (b) {
+      return {
+        id: String(b.id || ""),
+        category: String(b.category || ""),
+        total: Number(b.total) || 0,
+        paidBy: String(b.paidBy || ""),
+        settled: String(b.settled).toUpperCase() === "TRUE" || b.settled === true,
+        note: String(b.note || "")
+      };
+    }),
+    packing: packQ.rows.map(function (pk) {
+      return {
+        id: String(pk.id || ""),
+        cat: String(pk.cat || "Gear"),
+        text: String(pk.text || ""),
+        done: String(pk.done).toUpperCase() === "TRUE" || pk.done === true
+      };
+    })
+  };
+  return { state: stateObj, counts: counts };
 }
 
 function enrichSpotWithGemini_(query, city) {
@@ -2501,23 +2789,35 @@ function doGet(e) {
   if (!checkPin_(e, null)) {
     return jsonOut_({ ok: false, error: "Access PIN required or invalid" });
   }
-  var tab = getCityTab_(e, null);
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(tab) || ss.insertSheet(tab);
-  var val = sheet.getRange("B2").getValue();
-  var stateObj = null;
-  if (val && typeof val === "string" && val.trim().charAt(0) === "{") {
-    try {
-      var parsed = JSON.parse(val);
-      stateObj = parsed.state || parsed.payload || parsed;
-    } catch (err) {}
+  var cityId = getCityId_(e, null);
+  var action = (e && e.parameter && e.parameter.action) || "pull";
+  var table = e && e.parameter && e.parameter.table ? String(e.parameter.table) : "";
+
+  if (action === "query" && table) {
+    var q = readTableObjects_(ss, table, table === "_Schema" || table === "_Cities" || table === "_Theme" ? "" : cityId);
+    return jsonOut_({
+      ok: true,
+      db_mode: "relational",
+      table: table,
+      city_id: cityId,
+      count: q.rows.length,
+      schema: readSchemaMap_(ss)[table] || [],
+      rows: q.rows
+    });
   }
+
+  var citiesList = readCities_(ss);
+  var assembled = buildStateFromDB_(ss, cityId, citiesList);
   return jsonOut_({
     ok: true,
-    city: tab,
-    cities: readCities_(ss),
+    db_mode: "relational",
+    city_id: cityId,
+    cities: citiesList,
     theme: readTheme_(ss),
-    state: stateObj
+    schema: readSchemaMap_(ss),
+    counts: assembled.counts,
+    state: assembled.state
   });
 }
 
@@ -2533,25 +2833,24 @@ function doPost(e) {
   if (!checkPin_(e, parsed)) {
     return jsonOut_({ ok: false, error: "Invalid Access PIN" });
   }
+  var cityId = getCityId_(e, parsed);
   if (parsed.action === "enrichSpot") {
-    return jsonOut_(enrichSpotWithGemini_(String(parsed.query || ""), getCityTab_(e, parsed)));
+    return jsonOut_(enrichSpotWithGemini_(String(parsed.query || ""), cityId));
   }
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var lock = LockService.getScriptLock();
   lock.waitLock(5000);
   try {
-    if (parsed.action === "addCity" && parsed.cityMeta) {
-      var cm = parsed.cityMeta;
-      var cs = ss.getSheetByName("_Cities") || ss.insertSheet("_Cities");
-      if (cs.getLastRow() < 1) {
-        cs.getRange("A1:E1").setValues([["City_ID", "Name", "Tab_Module", "Dates", "Subtitle"]]);
-      }
-      var existing = readCities_(ss);
-      var found = existing.some(function (x) { return x.id === String(cm.id); });
-      if (!found) {
-        cs.appendRow([String(cm.id || ""), String(cm.name || ""), String(cm.module || ""), String(cm.dates || ""), String(cm.subtitle || "")]);
-      }
+    var nowMs = Date.now();
+    if (parsed.action === "upsertRow" && parsed.table && parsed.row) {
+      var tbl = String(parsed.table);
+      var defHeaders = tbl === "_Notes" ? ["city_id", "id", "author", "tag", "scope", "text", "resolved", "likes_json", "ts"]
+        : tbl === "_Budget" ? ["city_id", "id", "category", "total", "paidBy", "settled", "note"]
+        : tbl === "_Packing" ? ["city_id", "id", "cat", "text", "done"]
+        : ["city_id", "id", "name", "cat", "zone", "rating", "closedDay", "hours", "cost", "phone", "address", "status", "famous", "notes", "sourceUrl"];
+      upsertRowById_(ss, tbl, defHeaders, cityId, parsed.row);
+      return jsonOut_({ ok: true, city_id: cityId, table: tbl });
     }
 
     if (parsed.themePreset) {
@@ -2568,30 +2867,48 @@ function doPost(e) {
     }
 
     var st = parsed.state || parsed.payload;
-    if (st) {
-      var tab = getCityTab_(e, parsed);
-      var sheet = ss.getSheetByName(tab) || ss.insertSheet(tab);
-      sheet.getRange("A1:C1").setValues([["City_Module", "JSON_Payload", "Updated_At"]]);
-      sheet.getRange("A2").setValue(tab.toLowerCase());
-      sheet.getRange("B2").setValue(JSON.stringify({ state: st }));
-      sheet.getRange("C2").setValue(new Date().toISOString());
-      if (st.cousins) {
-        sheet.getRange("A4:B4").setValues([["Cousin_Profiles", (st.cousins || []).join(", ")]]);
-      }
-      var notes = Array.isArray(st.notes) ? st.notes : [];
-      sheet.getRange("A5:D5").setValues([["Note_Tag", "Author", "Scope", "Comment"]]);
-      if (sheet.getLastRow() > 5) {
-        sheet.getRange(6, 1, sheet.getLastRow() - 5, 4).clearContent();
-      }
-      if (notes.length > 0) {
-        var rows = notes.map(function (n) { return [n.tag || "", n.author || "", n.scope || "", n.text || ""]; });
-        sheet.getRange(6, 1, rows.length, 4).setValues(rows);
-      }
+    if (parsed.cityMeta || st) {
+      upsertCityRegistry_(ss, cityId, parsed.cityMeta, st, st && st.updatedAt ? st.updatedAt : nowMs);
     }
+
+    if (st) {
+      if (Array.isArray(st.customPlaces) && st.customPlaces.length) {
+        upsertPlacesPartition_(ss, cityId, st.customPlaces);
+      }
+      var itinObjs = [];
+      var dayKeys = ["1", "2", "3_clear", "3_snow", "4"];
+      for (var d = 0; d < dayKeys.length; d++) {
+        var dk = dayKeys[d];
+        var stops = (st.days && st.days[dk]) || [];
+        for (var idx = 0; idx < stops.length; idx++) {
+          var s = stops[idx];
+          var v = (st.votes && st.votes[s.uid]) || {};
+          itinObjs.push({
+            day_key: dk,
+            slot_order: idx + 1,
+            uid: s.uid,
+            place_id: s.placeId,
+            time: s.time,
+            dur: s.dur,
+            cost: s.cost,
+            tip: s.tip,
+            votes_up_json: v.up || [],
+            votes_down_json: v.down || []
+          });
+        }
+      }
+      writePartitionedTable_(ss, "_Itinerary", ["city_id", "day_key", "slot_order", "uid", "place_id", "time", "dur", "cost", "tip", "votes_up_json", "votes_down_json"], cityId, itinObjs);
+      writePartitionedTable_(ss, "_Notes", ["city_id", "id", "author", "tag", "scope", "text", "resolved", "likes_json", "ts"], cityId, (st.notes || []).map(function (n) {
+        return { id: n.id, author: n.author, tag: n.tag, scope: n.scope, text: n.text, resolved: !!n.resolved, likes_json: n.likes || [], ts: n.ts || "Now" };
+      }));
+      writePartitionedTable_(ss, "_Budget", ["city_id", "id", "category", "total", "paidBy", "settled", "note"], cityId, st.budget || []);
+      writePartitionedTable_(ss, "_Packing", ["city_id", "id", "cat", "text", "done"], cityId, st.packing || []);
+    }
+    var updated = buildStateFromDB_(ss, cityId, readCities_(ss));
+    return jsonOut_({ ok: true, db_mode: "relational", city_id: cityId, cities: readCities_(ss), counts: updated.counts });
   } finally {
     lock.releaseLock();
   }
-  return jsonOut_({ ok: true, city: getCityTab_(e, parsed), cities: readCities_(ss) });
 }`;
 
   function renderSyncTab() {
@@ -2604,27 +2921,30 @@ function doPost(e) {
       { id: "sunset", label: "Sunset Terracotta" },
       { id: "plum", label: "Plum Violet" }
     ];
+    const countsLine = lastDbCounts
+      ? `${lastDbCounts.places || 0} places · ${lastDbCounts.stops || 0} stops · ${lastDbCounts.notes || 0} notes · ${lastDbCounts.budget || 0} budget · ${lastDbCounts.packing || 0} tasks`
+      : `${getAllWikiPlaces().length} places · ${(state.notes || []).length} notes · ${(state.budget || []).length} budget`;
 
     el.innerHTML = `
       <div class="space-y-4">
         <div>
-          <h2 class="text-base sm:text-lg font-extrabold">Live Sync, Private Access & Remote Theme</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Multi-city DB via <span class="font-bold brand-text">Trip Planner → ${esc(city.module)}</span></p>
+          <h2 class="text-base sm:text-lg font-extrabold">Multi-DB Sheet Sync, Access & Remote Theme</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Active DB Query: <span class="font-mono font-bold brand-text">WHERE city_id = "${esc(city.id)}"</span> across 6 relational Sheet tables</p>
         </div>
 
         <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-sm font-extrabold">1. Private Google Sheet + AI Bridge</span>
-            <span class="px-2 py-0.5 rounded-full brand-soft brand-text text-[10px] font-bold">Trip Planner · ${esc(city.module)}</span>
+            <span class="text-sm font-extrabold">1. Private Multi-DB Bridge & Access</span>
+            <span class="px-2 py-0.5 rounded-full brand-soft brand-text text-[10px] font-bold">city_id: ${esc(city.id)}</span>
           </div>
           <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            Database sheet: <a href="${TRIP_SHEET_URL}" target="_blank" rel="noopener noreferrer" class="font-bold brand-text underline">Trip Planner (_Cities / _Theme / ${esc(city.module)})</a>. Paste your deployed Apps Script <span class="font-mono">/exec</span> URL below. Keep your <span class="font-mono">GEMINI_API_KEY</span> & optional <span class="font-mono">ACCESS_PIN</span> safely inside Apps Script <strong>Script Properties</strong> (never in client code).
+            Database sheet: <a href="${TRIP_SHEET_URL}" target="_blank" rel="noopener noreferrer" class="font-bold brand-text underline">Trip Planner (_Cities / _Places / _Itinerary / _Notes / _Budget / _Packing / _Schema)</a>. Store <span class="font-mono">GEMINI_API_KEY</span> & optional <span class="font-mono">ACCESS_PIN</span> in Apps Script <strong>Script Properties</strong>.
           </p>
           <input id="sheetUrlInput" type="url" value="${esc(curUrl)}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
           <div class="grid grid-cols-3 gap-2">
             <button type="button" data-action="save-sheet-url" class="h-10 rounded-xl brand-bg text-white text-xs font-bold">Save URL</button>
-            <button type="button" data-action="pull-sheet" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1">${icon("refresh", 13)}<span>Pull</span></button>
-            <button type="button" data-action="push-sheet" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1">${icon("cloud", 13)}<span>Push</span></button>
+            <button type="button" data-action="pull-sheet" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1">${icon("refresh", 13)}<span>Query Pull</span></button>
+            <button type="button" data-action="push-sheet" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1">${icon("cloud", 13)}<span>Save DB</span></button>
           </div>
 
           <div class="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -2644,23 +2964,44 @@ function doPost(e) {
           </div>
 
           <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-            <span class="text-[11px] text-slate-500">Multi-city + Gemini 4 AI Apps Script (uses Script Properties)</span>
+            <span class="text-[11px] text-slate-500">Relational Multi-DB + Gemini 4 AI Script (paste into Code.gs)</span>
             <button type="button" data-action="copy-script" class="h-8 px-3 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1 shrink-0">
               ${icon("copy", 12)}<span>Copy Script</span>
             </button>
           </div>
         </div>
 
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold">2. Multi-DB Query Inspector</h3>
+            <span class="text-[10px] font-mono text-slate-500">${esc(countsLine)}</span>
+          </div>
+          <p class="text-xs text-slate-600 dark:text-slate-300">Run a structured table query scoped to the selected city (<span class="font-mono font-bold">${esc(city.id)}</span>) — every table uses <span class="font-mono">city_id</span> + <span class="font-mono">_Schema</span> validation.</p>
+          <div class="flex gap-2">
+            <select id="dbQueryTable" class="flex-1 h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs font-bold">
+              <option value="_Notes">_Notes (WHERE city_id = "${esc(city.id)}")</option>
+              <option value="_Places">_Places (WHERE city_id = "${esc(city.id)}")</option>
+              <option value="_Itinerary">_Itinerary (WHERE city_id = "${esc(city.id)}")</option>
+              <option value="_Budget">_Budget (WHERE city_id = "${esc(city.id)}")</option>
+              <option value="_Packing">_Packing (WHERE city_id = "${esc(city.id)}")</option>
+              <option value="_Cities">_Cities (All Cities Registry)</option>
+              <option value="_Schema">_Schema (Column Contracts)</option>
+            </select>
+            <button type="button" data-action="run-db-query" class="h-9 px-3.5 rounded-xl brand-bg text-white text-xs font-bold shrink-0">Query Table</button>
+          </div>
+          ${lastDbQueryResult ? `<pre class="p-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-mono overflow-x-auto max-h-48">${esc(lastDbQueryResult)}</pre>` : ""}
+        </div>
+
         <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-3">
-          <h3 class="text-sm font-extrabold">2. Instant WhatsApp Snapshot Link</h3>
-          <p class="text-xs text-slate-600 dark:text-slate-300">Encodes itinerary, custom spots, votes & budget for ${esc(city.name)} (never leaks or overrides your Sheet URL or Access PIN).</p>
+          <h3 class="text-sm font-extrabold">3. Instant WhatsApp Snapshot Link</h3>
+          <p class="text-xs text-slate-600 dark:text-slate-300">Encodes itinerary, custom spots, votes & budget for ${esc(city.name)} (never leaks your Sheet URL or Access PIN).</p>
           <button type="button" data-action="copy-share-url" class="w-full h-11 rounded-xl brand-soft border brand-text text-xs font-extrabold flex items-center justify-center gap-2">
             ${icon("share", 15)}<span>Copy Shareable ${esc(city.name)} Link</span>
           </button>
         </div>
 
         <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-3">
-          <h3 class="text-sm font-extrabold">3. Offline JSON Backup & Reset</h3>
+          <h3 class="text-sm font-extrabold">4. Offline JSON Backup & Reset</h3>
           <div class="grid grid-cols-2 gap-2">
             <button type="button" data-action="export-json" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Export JSON</button>
             <button type="button" data-action="reset-default" class="h-10 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 text-xs font-bold">Reset Default</button>
@@ -2668,6 +3009,36 @@ function doPost(e) {
         </div>
       </div>
     `;
+  }
+
+  async function runDbQuery() {
+    const url = cleanStr(state.sheetUrl || portalMeta.sheetUrl, 300, "");
+    const tblEl = document.getElementById("dbQueryTable");
+    const tbl = tblEl ? tblEl.value : "_Notes";
+    const city = getActiveCity();
+    if (!isValidAppsScriptUrl(url)) {
+      const localPreview = tbl === "_Notes" ? state.notes
+        : tbl === "_Places" ? getAllWikiPlaces().slice(0, 8)
+        : tbl === "_Budget" ? state.budget
+        : tbl === "_Packing" ? state.packing
+        : tbl === "_Cities" ? portalMeta.cities
+        : tbl === "_Itinerary" ? state.days : [];
+      lastDbQueryResult = JSON.stringify({ mode: "offline_local_preview", table: tbl, city_id: city.id, rows: localPreview }, null, 2);
+      renderSyncTab();
+      showToast("Connect Apps Script URL to query live Sheet");
+      return;
+    }
+    try {
+      const pinParam = portalMeta.accessPin ? `&pin=${encodeURIComponent(portalMeta.accessPin)}` : "";
+      const res = await fetch(`${url}?action=query&table=${encodeURIComponent(tbl)}&city_id=${encodeURIComponent(city.id)}${pinParam}&t=${Date.now()}`);
+      const txt = await res.text();
+      const parsed = safeJsonParse(txt);
+      lastDbQueryResult = JSON.stringify(parsed, null, 2);
+      renderSyncTab();
+      showToast(`Queried ${tbl} for ${city.id}`);
+    } catch (err) {
+      showToast("Live DB query failed — check URL or PIN");
+    }
   }
 
   function saveSheetUrl() {
@@ -2872,6 +3243,7 @@ function doPost(e) {
       case "open-add-spot": openAddSpotModal(); break;
       case "ai-enrich-spot": enrichSpotWithAI(); break;
       case "save-pin": saveAccessPin(); break;
+      case "run-db-query": runDbQuery(); break;
       case "save-sheet-url": saveSheetUrl(); break;
       case "pull-sheet": pullFromGoogleSheet(false); break;
       case "push-sheet": pushToGoogleSheet(false); break;
