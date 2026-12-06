@@ -26,6 +26,8 @@
   // =========================================================================
   const STORAGE_KEY = "nainital_2027_master_v2";
   const THEME_KEY = "nainital_2027_theme";
+  const CITY_MODULE = "Nainital";
+  const TRIP_SHEET_URL = "https://docs.google.com/spreadsheets/d/1emOWQCvcOgSfUIwE6P7lQLEwC-tyJyQ_6fDX_St2Cj8/edit";
   // Paste your deployed Google Apps Script Web App URL below before pushing if desired:
   const DEFAULT_SHEET_WEBAPP_URL = "";
   const MAX_STATE_HASH_LEN = 120000;
@@ -823,7 +825,7 @@
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: "save", state: payloadState, payload: payloadState, updatedAt: payloadState.updatedAt })
+        body: JSON.stringify({ action: "save", city: CITY_MODULE, state: payloadState, payload: payloadState, updatedAt: payloadState.updatedAt })
       });
       if (!res.ok) throw new Error("HTTP " + res.status);
       setSyncBadge("live", "Live Sheet");
@@ -842,7 +844,7 @@
     }
     setSyncBadge("syncing", "Checking...");
     try {
-      const res = await fetch(url + "?t=" + Date.now());
+      const res = await fetch(`${url}?city=${encodeURIComponent(CITY_MODULE)}&t=${Date.now()}`);
       if (!res.ok) throw new Error("HTTP " + res.status);
       const txt = await res.text();
       if (txt.length > MAX_STATE_HASH_LEN * 2) throw new Error("Payload too large");
@@ -1774,9 +1776,16 @@
   // =========================================================================
   // 13. TAB 5: SYNC & SHARE (HARDENED GOOGLE APPS SCRIPT + WHATSAPP LINK)
   // =========================================================================
-  const APPS_SCRIPT_CODE = `function doGet(e) {
+  const APPS_SCRIPT_CODE = `function getCityTab_(e, parsed) {
+  var raw = (parsed && parsed.city) || (e && e.parameter && e.parameter.city) || "Nainital";
+  var clean = String(raw).replace(/[^a-zA-Z0-9 _-]/g, "").trim();
+  return clean || "Nainital";
+}
+
+function doGet(e) {
+  var tab = getCityTab_(e, null);
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName("App_State") || ss.insertSheet("App_State");
+  var sheet = ss.getSheetByName(tab) || ss.insertSheet(tab);
   var val = sheet.getRange("B2").getValue();
   return ContentService.createTextOutput(val || "{}")
     .setMimeType(ContentService.MimeType.JSON);
@@ -1789,23 +1798,37 @@ function doPost(e) {
       .setMimeType(ContentService.MimeType.JSON);
   }
   var parsed = JSON.parse(raw);
-  if (!parsed || typeof parsed !== "object" || !parsed.state) {
+  var st = parsed && (parsed.state || parsed.payload);
+  if (!parsed || typeof parsed !== "object" || !st) {
     return ContentService.createTextOutput(JSON.stringify({ ok: false, error: "Missing state" }))
       .setMimeType(ContentService.MimeType.JSON);
   }
+  var tab = getCityTab_(e, parsed);
   var lock = LockService.getScriptLock();
   lock.waitLock(5000);
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = ss.getSheetByName("App_State") || ss.insertSheet("App_State");
-    sheet.getRange("A1:B1").setValues([["Key", "JSON_Payload"]]);
-    sheet.getRange("A2").setValue("MASTER_TRIP_STATE");
-    sheet.getRange("B2").setValue(JSON.stringify({ state: parsed.state }));
+    var sheet = ss.getSheetByName(tab) || ss.insertSheet(tab);
+    sheet.getRange("A1:C1").setValues([["City_Module", "JSON_Payload", "Updated_At"]]);
+    sheet.getRange("A2").setValue(tab.toLowerCase());
+    sheet.getRange("B2").setValue(JSON.stringify({ state: st }));
     sheet.getRange("C2").setValue(new Date().toISOString());
+    if (st.cousins) {
+      sheet.getRange("A4:B4").setValues([["Cousin_Profiles", (st.cousins || []).join(", ")]]);
+    }
+    var notes = Array.isArray(st.notes) ? st.notes : [];
+    sheet.getRange("A5:D5").setValues([["Note_Tag", "Author", "Scope", "Comment"]]);
+    if (sheet.getLastRow() > 5) {
+      sheet.getRange(6, 1, sheet.getLastRow() - 5, 4).clearContent();
+    }
+    if (notes.length > 0) {
+      var rows = notes.map(function (n) { return [n.tag || "", n.author || "", n.scope || "", n.text || ""]; });
+      sheet.getRange(6, 1, rows.length, 4).setValues(rows);
+    }
   } finally {
     lock.releaseLock();
   }
-  return ContentService.createTextOutput(JSON.stringify({ ok: true }))
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, city: tab }))
     .setMimeType(ContentService.MimeType.JSON);
 }`;
 
@@ -1815,16 +1838,16 @@ function doPost(e) {
       <div class="space-y-4">
         <div>
           <h2 class="text-base sm:text-lg font-extrabold">Live Sync & Cousin Sharing</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Works offline via localStorage + syncs across all 4 phones via verified Google Apps Script</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Syncs profiles, comments, votes & budget via <span class="font-bold text-[#0F766E] dark:text-teal-400">Trip Planner → ${CITY_MODULE}</span></p>
         </div>
 
         <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <span class="text-sm font-extrabold">1. Google Sheet Live Sync</span>
-            <span class="px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950 text-[#0F766E] dark:text-teal-300 text-[10px] font-bold">HTTPS Locked</span>
+            <span class="px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950 text-[#0F766E] dark:text-teal-300 text-[10px] font-bold">Trip Planner · ${CITY_MODULE}</span>
           </div>
           <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            Only verified <span class="font-mono">https://script.google.com/macros/s/.../exec</span> URLs are accepted (enforced both in code and browser CSP).
+            Connected sheet: <a href="${TRIP_SHEET_URL}" target="_blank" rel="noopener noreferrer" class="font-bold text-[#0F766E] dark:text-teal-400 underline">Trip Planner (${CITY_MODULE} tab)</a>. Paste your Apps Script <span class="font-mono">/exec</span> URL below (or share it with Antigravity to embed permanently for all cousins).
           </p>
           <input id="sheetUrlInput" type="url" value="${esc(state.sheetUrl || "")}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
           <div class="grid grid-cols-3 gap-2">
@@ -1833,7 +1856,7 @@ function doPost(e) {
             <button type="button" data-action="push-sheet" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1">${icon("cloud", 13)}<span>Push</span></button>
           </div>
           <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-            <span class="text-[11px] text-slate-500">Hardened Apps Script with LockService + payload validation</span>
+            <span class="text-[11px] text-slate-500">Multi-city Apps Script (writes to <span class="font-mono">${CITY_MODULE}</span> tab in Trip Planner)</span>
             <button type="button" data-action="copy-script" class="h-8 px-3 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1 shrink-0">
               ${icon("copy", 12)}<span>Copy Script</span>
             </button>
