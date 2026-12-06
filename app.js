@@ -24,7 +24,7 @@
   // =========================================================================
   // 1. CONFIGURATION, STORAGE KEYS & STRICT VALIDATORS
   // =========================================================================
-  const STORAGE_KEY = "nainital_2027_master_v1";
+  const STORAGE_KEY = "nainital_2027_master_v2";
   const THEME_KEY = "nainital_2027_theme";
   // Paste your deployed Google Apps Script Web App URL below before pushing if desired:
   const DEFAULT_SHEET_WEBAPP_URL = "";
@@ -547,7 +547,7 @@
   function createDefaultState() {
     return {
       updatedAt: Date.now(),
-      cousins: ["Mohit", "Cousin 2", "Cousin 3", "Cousin 4"],
+      cousins: ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
       activeCousinIdx: 0,
       day3Mode: "clear",
       sheetUrl: isValidAppsScriptUrl(DEFAULT_SHEET_WEBAPP_URL) ? DEFAULT_SHEET_WEBAPP_URL : "",
@@ -590,35 +590,28 @@
           { uid: "d4_4", placeId: "dehradun_return", time: "12:00–19:30", dur: 450, cost: 0, tip: "Depart Bhimtal by 12:00 PM sharp (7–8 hr drive) to reach Dehradun before dense night fog." }
         ]
       },
-      votes: {
-        "d1_3": { up: ["Mohit", "Cousin 2"], down: [] },
-        "d2_6": { up: ["Mohit", "Cousin 2", "Cousin 3"], down: [] },
-        "d3c_1": { up: ["Mohit", "Cousin 4"], down: [] },
-        "d4_1": { up: ["Mohit", "Cousin 2", "Cousin 3", "Cousin 4"], down: [] }
-      },
+      votes: {},
       notes: [
-        { id: "n1", author: "Mohit", tag: "Deadline", scope: "Day 2 · ARIES Observatory", text: "Apply online at aries.res.in/outreach/visitrequest by Dec 27, 2026 (1 week prior) for free 14-inch telescope slot on Tue Jan 5!", resolved: false, likes: ["Cousin 2", "Cousin 3"], ts: "Dec 5" },
-        { id: "n2", author: "Mohit", tag: "Alert", scope: "All Days · Closures", text: "Tib Eat & Baker's Hut are Permanently Closed. Zoo & Sariyatal are closed Thu (safe on Tue/Wed); iHeart Cafe is closed Wed (safe on Thu).", resolved: false, likes: ["Cousin 2"], ts: "Dec 5" },
-        { id: "n3", author: "Cousin 2", tag: "Question", scope: "Day 1 · Hotel Base", text: "Let's finalize whether we stay on flat Mall Rd (Classic The Mall) or Mallital hills (Shervani/Naini Retreat) and check room heater + parking.", resolved: false, likes: ["Mohit"], ts: "Dec 5" },
-        { id: "n4", author: "Cousin 3", tag: "Idea", scope: "Day 3 · Bara Bazar", text: "Grab fresh Bal Mithai boxes from Mamu's Naini Sweet House on Day 3 evening before heading back to Dehradun.", resolved: false, likes: ["Mohit", "Cousin 4"], ts: "Dec 5" }
+        { id: "n1", author: "Trip Guide", tag: "Deadline", scope: "Day 2 · ARIES Observatory", text: "Apply online at aries.res.in/outreach/visitrequest by Dec 27, 2026 (1 week prior) for free 14-inch telescope slot on Tue Jan 5!", resolved: false, likes: [], ts: "System" },
+        { id: "n2", author: "Trip Guide", tag: "Alert", scope: "All Days · Closures", text: "Tib Eat & Baker's Hut are Permanently Closed. Zoo & Sariyatal are closed Thu (safe on Tue/Wed); iHeart Cafe is closed Wed (safe on Thu).", resolved: false, likes: [], ts: "System" }
       ],
       budget: [
-        { id: "b1", category: "Stay (3 Nights × 2 Rooms)", total: 18000, paidBy: "Mohit", settled: false, note: "Mallital / Mall Rd winter rate (~₹3,000/room/night)" },
-        { id: "b2", category: "Dehradun SUV + Local Loops (4 Days)", total: 15000, paidBy: "Cousin 2", settled: false, note: "Includes Dehradun round-trip + Kilbury/Kainchi runs" },
-        { id: "b3", category: "Food, Cafes & Hot Drinks", total: 12000, paidBy: "Cousin 3", settled: false, note: "THF, Luckies, Anupam, Zooby's, Cafe Chica, iHeart" },
-        { id: "b4", category: "Boating, Ropeway, Zoo & Gates", total: 3600, paidBy: "Cousin 4", settled: false, note: "Naini boat ₹160, Ropeway ₹300, Zoo ₹150, Caves ₹60, Peak ₹50" },
-        { id: "b5", category: "Nainital Car Entry, Parking & Buffer", total: 2400, paidBy: "Mohit", settled: false, note: "₹300 outside-car entry + municipal parking + tea buffer" }
+        { id: "b1", category: "Stay (3 Nights × 2 Rooms)", total: 18000, paidBy: "", settled: false, note: "Mallital / Mall Rd winter rate (~₹3,000/room/night)" },
+        { id: "b2", category: "Dehradun SUV + Local Loops (4 Days)", total: 15000, paidBy: "", settled: false, note: "Includes Dehradun round-trip + Kilbury/Kainchi runs" },
+        { id: "b3", category: "Food, Cafes & Hot Drinks", total: 12000, paidBy: "", settled: false, note: "THF, Luckies, Anupam, Zooby's, Cafe Chica, iHeart" },
+        { id: "b4", category: "Boating, Ropeway, Zoo & Gates", total: 3600, paidBy: "", settled: false, note: "Naini boat ₹160, Ropeway ₹300, Zoo ₹150, Caves ₹60, Peak ₹50" },
+        { id: "b5", category: "Nainital Car Entry, Parking & Buffer", total: 2400, paidBy: "", settled: false, note: "₹300 outside-car entry + municipal parking + tea buffer" }
       ],
       packing: [
         { id: "p1", text: "Submit ARIES Observatory online form (by Dec 27, 2026!)", cat: "Deadline", done: false },
         { id: "p2", text: "Confirm hotel room heaters, morning geyser & onsite parking (by Dec 20)", cat: "Deadline", done: false },
         { id: "p3", text: "Lock Dehradun SUV driver & winter snow-chain backup (by Dec 22)", cat: "Deadline", done: false },
         { id: "p4", text: "Reserve Cafe Chica weekday lunch table for 4 (05942-236188)", cat: "Deadline", done: false },
-        { id: "p5", text: "Heavy down/fleece jacket + thermal innerwear (0°C–11°C Jan nights)", cat: "Clothing", done: true },
-        { id: "p6", text: "Woolen beanie, gloves, muffler & thick socks (for temple stone floors)", cat: "Clothing", done: true },
-        { id: "p7", text: "High-grip trekking/sports shoes (for Naina Peak & Tiffin Top)", cat: "Gear", done: true },
+        { id: "p5", text: "Heavy down/fleece jacket + thermal innerwear (0°C–11°C Jan nights)", cat: "Clothing", done: false },
+        { id: "p6", text: "Woolen beanie, gloves, muffler & thick socks (for temple stone floors)", cat: "Clothing", done: false },
+        { id: "p7", text: "High-grip trekking/sports shoes (for Naina Peak & Tiffin Top)", cat: "Gear", done: false },
         { id: "p8", text: "₹2,000/person in ₹100/₹500 cash notes (boats, Ropeway, forest gates)", cat: "Essentials", done: false },
-        { id: "p9", text: "Original Govt Photo ID (mandatory for Raj Bhawan & ARIES gate)", cat: "Essentials", done: true },
+        { id: "p9", text: "Original Govt Photo ID (mandatory for Raj Bhawan & ARIES gate)", cat: "Essentials", done: false },
         { id: "p10", text: "Avomine (winding hill roads), paracetamol, lip balm & power bank", cat: "Health", done: false }
       ]
     };
@@ -717,7 +710,7 @@
           id: SAFE_ID_RE.test(bid) ? bid : `b_${out.budget.length}_${Date.now()}`,
           category,
           total: cleanInt(b.total, 0, 10000000, 0),
-          paidBy: cleanStr(b.paidBy, 24, out.cousins[0]) || out.cousins[0],
+          paidBy: cleanStr(b.paidBy, 24, ""),
           settled: Boolean(b.settled),
           note: cleanStr(b.note, 160, "")
         });
@@ -895,7 +888,7 @@
   }
 
   function getActiveCousin() {
-    return state.cousins[state.activeCousinIdx] || state.cousins[0] || "Mohit";
+    return state.cousins[state.activeCousinIdx] || state.cousins[0] || "Cousin 1";
   }
 
   function renderCousinSwitcher() {
@@ -932,8 +925,19 @@
     const cur = getActiveCousin();
     const next = prompt("Enter your name:", cur);
     const cleaned = cleanStr(next, 18, "");
-    if (cleaned) {
+    if (cleaned && cleaned !== cur) {
       state.cousins[state.activeCousinIdx] = cleaned;
+      Object.values(state.votes || {}).forEach((v) => {
+        if (Array.isArray(v.up)) v.up = v.up.map((x) => (x === cur ? cleaned : x));
+        if (Array.isArray(v.down)) v.down = v.down.map((x) => (x === cur ? cleaned : x));
+      });
+      (state.notes || []).forEach((n) => {
+        if (n.author === cur) n.author = cleaned;
+        if (Array.isArray(n.likes)) n.likes = n.likes.map((x) => (x === cur ? cleaned : x));
+      });
+      (state.budget || []).forEach((b) => {
+        if (b.paidBy === cur) b.paidBy = cleaned;
+      });
       saveState();
       renderCousinSwitcher();
       renderAll();
@@ -1588,10 +1592,15 @@
 
     const paidMap = Object.create(null);
     state.cousins.forEach((c) => { paidMap[c] = 0; });
+    let assignedTotal = 0;
     state.budget.forEach((b) => {
+      if (!b.paidBy) return;
+      const amt = Number(b.total) || 0;
+      assignedTotal += amt;
       if (paidMap[b.paidBy] === undefined) paidMap[b.paidBy] = 0;
-      paidMap[b.paidBy] += Number(b.total) || 0;
+      paidMap[b.paidBy] += amt;
     });
+    const assignedShare = Math.round(assignedTotal / 4);
 
     el.innerHTML = `
       <div class="space-y-5">
@@ -1612,11 +1621,15 @@
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-2 border-t border-white/15 text-[11px]">
             ${state.cousins.map((c) => {
-              const net = (paidMap[c] || 0) - perPerson;
+              const net = (paidMap[c] || 0) - assignedShare;
+              const statusTxt = assignedTotal === 0
+                ? "Paid ₹0"
+                : (net >= 0 ? `Gets ₹${net.toLocaleString("en-IN")}` : `Owes ₹${Math.abs(net).toLocaleString("en-IN")}`);
+              const statusCls = assignedTotal === 0 ? "text-teal-100" : (net >= 0 ? "text-emerald-300" : "text-amber-200");
               return `<div class="p-2 rounded-xl bg-black/20">
                 <div class="font-bold truncate">${esc(c)}</div>
-                <div class="font-mono text-[10px] ${net >= 0 ? "text-emerald-300" : "text-amber-200"}">
-                  ${net >= 0 ? `Gets ₹${net.toLocaleString("en-IN")}` : `Owes ₹${Math.abs(net).toLocaleString("en-IN")}`}
+                <div class="font-mono text-[10px] ${statusCls}">
+                  ${statusTxt}
                 </div>
               </div>`;
             }).join("")}
@@ -1643,6 +1656,7 @@
                 <div class="flex items-center gap-1.5">
                   <span class="text-slate-400 text-[11px]">Paid by:</span>
                   <select data-change-action="budget-payer" data-idx="${idx}" class="h-7 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">
+                    <option value="" ${!b.paidBy ? "selected" : ""}>Unassigned</option>
                     ${state.cousins.map((c) => `<option value="${esc(c)}" ${b.paidBy === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
                   </select>
                 </div>
@@ -1698,7 +1712,7 @@
 
   function updateBudgetPayer(idx, payer) {
     if (!state.budget[idx]) return;
-    state.budget[idx].paidBy = cleanStr(payer, 24, getActiveCousin());
+    state.budget[idx].paidBy = cleanStr(payer, 24, "");
     saveState();
     renderBudgetTab();
   }
