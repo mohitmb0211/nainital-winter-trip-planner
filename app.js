@@ -25,8 +25,10 @@
   // 1. CONFIGURATION, STORAGE KEYS & STRICT VALIDATORS
   // =========================================================================
   const STORAGE_KEY = "nainital_2027_master_v2";
+  const META_STORAGE_KEY = "trip_planner_meta_v1";
   const THEME_KEY = "nainital_2027_theme";
-  const CITY_MODULE = "Nainital";
+  const THEME_PRESETS = ["alpine", "ocean", "sunset", "plum"];
+  const BUILTIN_CITY_NAINITAL = { id: "nainital", name: "Nainital", module: "Nainital", dates: "Jan 4–7", subtitle: "4 Cousins · Dehradun Loop" };
   const TRIP_SHEET_URL = "https://docs.google.com/spreadsheets/d/1emOWQCvcOgSfUIwE6P7lQLEwC-tyJyQ_6fDX_St2Cj8/edit";
   // Paste your deployed Google Apps Script Web App URL below before pushing if desired:
   const DEFAULT_SHEET_WEBAPP_URL = "";
@@ -34,6 +36,8 @@
   const SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,48}$/;
   const APPS_SCRIPT_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{10,160}\/exec$/;
   const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+  const VALID_PLACE_CATS = new Set(["Sightseeing", "Trek", "Temple", "Cafe", "Food", "Nature", "Heritage", "Walk", "Market", "Experience", "Stay", "Essential", "Closed/Alert"]);
+  const VALID_CLOSED_DAYS = new Set(["None", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Closed"]);
 
   function isPlainObject(v) {
     return Boolean(v) && typeof v === "object" && !Array.isArray(v);
@@ -98,7 +102,9 @@
     refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
     info: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
     up: '<polyline points="18 15 12 9 6 15"/>',
-    down: '<polyline points="6 9 12 15 18 9"/>'
+    down: '<polyline points="6 9 12 15 18 9"/>',
+    sparkles: '<path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.7L12 3z"/><path d="M5 19l.9-2.1L8 16l-2.1-.9L5 13l-.9 2.1L2 16l2.1.9L5 19z"/>',
+    lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
   };
 
   function icon(name, size = 16, cls = "") {
@@ -516,12 +522,103 @@
   const PLACE_MAP = Object.create(null);
   [...WIKI_PLACES, ...LOGISTICS_STOPS].forEach((p) => { PLACE_MAP[p.id] = p; });
 
+  function getCityStorageKey(cityId) {
+    return cityId === "nainital" ? STORAGE_KEY : `trip_planner_city_${cityId}`;
+  }
+
+  function loadPortalMeta() {
+    const def = {
+      activeCityId: "nainital",
+      cities: [{ ...BUILTIN_CITY_NAINITAL }],
+      brandPreset: "alpine",
+      portalTitle: "Trip Planner",
+      accessPin: "",
+      sheetUrl: isValidAppsScriptUrl(DEFAULT_SHEET_WEBAPP_URL) ? DEFAULT_SHEET_WEBAPP_URL : ""
+    };
+    try {
+      const raw = localStorage.getItem(META_STORAGE_KEY);
+      if (!raw || raw.length > 60000) return def;
+      const p = safeJsonParse(raw);
+      if (!isPlainObject(p)) return def;
+      const cities = [];
+      if (Array.isArray(p.cities)) {
+        for (const c of p.cities.slice(0, 20)) {
+          if (!isPlainObject(c)) continue;
+          const cid = cleanStr(c.id, 32, "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+          const name = cleanStr(c.name, 36, "");
+          if (!cid || !name) continue;
+          cities.push({
+            id: cid,
+            name,
+            module: cleanStr(c.module, 36, name) || name,
+            dates: cleanStr(c.dates, 28, "Flexible") || "Flexible",
+            subtitle: cleanStr(c.subtitle, 48, "4 Cousins") || "4 Cousins"
+          });
+        }
+      }
+      if (!cities.some((c) => c.id === "nainital")) cities.unshift({ ...BUILTIN_CITY_NAINITAL });
+      const activeId = cleanStr(p.activeCityId, 32, "nainital").toLowerCase();
+      return {
+        activeCityId: cities.some((c) => c.id === activeId) ? activeId : "nainital",
+        cities,
+        brandPreset: THEME_PRESETS.includes(p.brandPreset) ? p.brandPreset : "alpine",
+        portalTitle: cleanStr(p.portalTitle, 32, "Trip Planner") || "Trip Planner",
+        accessPin: cleanStr(p.accessPin, 32, ""),
+        sheetUrl: isValidAppsScriptUrl(p.sheetUrl) ? cleanStr(p.sheetUrl, 300, "") : def.sheetUrl
+      };
+    } catch (e) {
+      return def;
+    }
+  }
+
+  let portalMeta = loadPortalMeta();
+
+  function savePortalMeta() {
+    try {
+      localStorage.setItem(META_STORAGE_KEY, JSON.stringify(portalMeta));
+    } catch (e) {}
+  }
+
+  function getActiveCity() {
+    return portalMeta.cities.find((c) => c.id === portalMeta.activeCityId) || portalMeta.cities[0] || BUILTIN_CITY_NAINITAL;
+  }
+
+  function isNainital() {
+    return getActiveCity().id === "nainital";
+  }
+
+  function getPlaceById(id) {
+    if (!id) return null;
+    if (typeof state !== "undefined" && state && Array.isArray(state.customPlaces)) {
+      const custom = state.customPlaces.find((p) => p.id === id);
+      if (custom) return custom;
+    }
+    return Object.prototype.hasOwnProperty.call(PLACE_MAP, id) ? PLACE_MAP[id] : null;
+  }
+
+  function getAllWikiPlaces() {
+    const custom = (typeof state !== "undefined" && state && Array.isArray(state.customPlaces)) ? state.customPlaces : [];
+    return isNainital() ? [...custom, ...WIKI_PLACES] : [...custom];
+  }
+
   const DAY_META = {
     1: { label: "Day 1", date: "Mon, Jan 4", dow: "Mon", title: "Dehradun Arrival & Naini Lake", subtitle: "Beat 6 PM Mall Rd ban · Boating · Naina Devi · THF Dinner" },
     2: { label: "Day 2", date: "Tue, Jan 5", dow: "Tue", title: "Ropeway, Zoo & ARIES Stargazing", subtitle: "Zoo open on Tue · Bara Bazar Thali · Eco Caves · Telescope" },
     3: { label: "Day 3", date: "Wed, Jan 6", dow: "Wed", title: "Peak Trek or Snow/Fog Backup", subtitle: "Toggle Clear Sky (Naina Peak) vs Snow Backup (Pangot/Sariyatal)" },
     4: { label: "Day 4", date: "Thu, Jan 7", dow: "Thu", title: "Kainchi Dham, Brunch & Return", subtitle: "6:30 AM start · iHeart Cafe open Thu · 12 PM Dehradun exit" }
   };
+
+  function getDayMeta(dayNum, cityObj = getActiveCity()) {
+    if (cityObj.id === "nainital" && DAY_META[dayNum]) return DAY_META[dayNum];
+    const d = cleanInt(dayNum, 1, 4, 1);
+    return {
+      label: `Day ${d}`,
+      date: cityObj.dates ? `${cityObj.dates} · D${d}` : `Day ${d}`,
+      dow: `D${d}`,
+      title: `${cityObj.name} — Day ${d}`,
+      subtitle: d === 3 ? "Primary Plan or Backup Mode · Tap + Add Spot to populate" : "Tap + Add Spot (AI) or Add Stop to build this day"
+    };
+  }
 
   const QUICK_CALLS = [
     { group: "Emergency & Essentials (24h / Late)", items: [
@@ -546,13 +643,45 @@
     ]}
   ];
 
-  function createDefaultState() {
+  function createDefaultState(cityObj = BUILTIN_CITY_NAINITAL) {
+    const isNaini = !cityObj || cityObj.id === "nainital";
+    const defaultSheet = isValidAppsScriptUrl(portalMeta.sheetUrl)
+      ? portalMeta.sheetUrl
+      : (isValidAppsScriptUrl(DEFAULT_SHEET_WEBAPP_URL) ? DEFAULT_SHEET_WEBAPP_URL : "");
+
+    if (!isNaini) {
+      return {
+        updatedAt: Date.now(),
+        cousins: ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
+        activeCousinIdx: 0,
+        day3Mode: "clear",
+        sheetUrl: defaultSheet,
+        customPlaces: [],
+        days: { 1: [], 2: [], "3_clear": [], "3_snow": [], 4: [] },
+        votes: {},
+        notes: [
+          { id: "n_init_1", author: "Trip Guide", tag: "Idea", scope: "All Days", text: `Welcome to ${cityObj.name}! Tap the floating + Add Spot button to paste a Google Maps link or place name — Gemini AI will format its timings, famous dishes & warnings automatically.`, resolved: false, likes: [], ts: "System" }
+        ],
+        budget: [
+          { id: "b1", category: "Stay & Stays Deposit", total: 0, paidBy: "", settled: false, note: "Add estimated stay budget" },
+          { id: "b2", category: "Travel & Local Commute", total: 0, paidBy: "", settled: false, note: "Train, cab, fuel or rentals" },
+          { id: "b3", category: "Cafes, Food & Entry Tickets", total: 0, paidBy: "", settled: false, note: "Group meals & attractions" }
+        ],
+        packing: [
+          { id: "p1", text: "Confirm stay check-in & parking with host", cat: "Deadline", done: false },
+          { id: "p2", text: "Carry original Govt Photo ID & offline maps", cat: "Essentials", done: false },
+          { id: "p3", text: "Power bank, layered jacket & comfortable walking shoes", cat: "Gear", done: false }
+        ]
+      };
+    }
+
     return {
       updatedAt: Date.now(),
       cousins: ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
       activeCousinIdx: 0,
       day3Mode: "clear",
-      sheetUrl: isValidAppsScriptUrl(DEFAULT_SHEET_WEBAPP_URL) ? DEFAULT_SHEET_WEBAPP_URL : "",
+      sheetUrl: defaultSheet,
+      customPlaces: [],
       days: {
         1: [
           { uid: "d1_1", placeId: "dehradun_drive", time: "06:30–14:00", dur: 450, cost: 0, tip: "Leave 6:30 AM sharp to beat Haldwani traffic & Mall Rd 6 PM entry ban; confirm ₹300 outside-car entry fee." },
@@ -619,9 +748,41 @@
     };
   }
 
+  function sanitizePlace(raw, idx = 0) {
+    if (!isPlainObject(raw)) return null;
+    const name = cleanStr(raw.name, 90, "");
+    if (!name) return null;
+    const rawId = cleanStr(raw.id, 48, "");
+    const rawRating = raw.rating !== null && raw.rating !== undefined && raw.rating !== "" ? Number(raw.rating) : null;
+    const rating = rawRating !== null && Number.isFinite(rawRating)
+      ? Math.min(5, Math.max(1, Math.round(rawRating * 10) / 10))
+      : null;
+    const rawSource = cleanStr(raw.sourceUrl, 300, "");
+    const sourceUrl = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|www\.google\.com\/maps|maps\.google\.com)/i.test(rawSource) ? rawSource : "";
+    const cityFallback = getActiveCity().name;
+
+    return {
+      id: SAFE_ID_RE.test(rawId) && !DANGEROUS_KEYS.has(rawId) ? rawId : `spot_${idx}_${Date.now()}`,
+      name,
+      cat: VALID_PLACE_CATS.has(raw.cat) ? raw.cat : "Cafe",
+      zone: cleanStr(raw.zone, 48, cityFallback) || cityFallback,
+      rating,
+      closedDay: VALID_CLOSED_DAYS.has(raw.closedDay) ? raw.closedDay : "None",
+      hours: cleanStr(raw.hours, 80, "9:00 AM–8:00 PM") || "9:00 AM–8:00 PM",
+      cost: cleanInt(raw.cost, 0, 100000, 0),
+      phone: cleanStr(raw.phone, 24, ""),
+      address: cleanStr(raw.address, 140, raw.zone || cityFallback) || cityFallback,
+      status: cleanStr(raw.status, 32, "Verified") || "Verified",
+      famous: cleanStr(raw.famous, 300, ""),
+      notes: cleanStr(raw.notes, 360, ""),
+      sourceUrl,
+      isCustom: true
+    };
+  }
+
   // Strict schema & prototype-pollution sanitizer for untrusted JSON (#state=, localStorage, Google Sheet)
   function sanitizeState(raw, fallback, allowSheetUrl = false) {
-    const def = fallback || createDefaultState();
+    const def = fallback || createDefaultState(getActiveCity());
     if (!isPlainObject(raw)) return def;
 
     const out = {
@@ -630,6 +791,7 @@
       activeCousinIdx: cleanInt(raw.activeCousinIdx, 0, 3, def.activeCousinIdx),
       day3Mode: raw.day3Mode === "snow" ? "snow" : "clear",
       sheetUrl: def.sheetUrl,
+      customPlaces: [],
       days: {},
       votes: {},
       notes: [],
@@ -645,6 +807,21 @@
       out.cousins = raw.cousins.map((c, i) => cleanStr(c, 24, def.cousins[i]) || def.cousins[i]);
     }
 
+    const customMap = Object.create(null);
+    if (Array.isArray(raw.customPlaces)) {
+      for (const cp of raw.customPlaces.slice(0, 150)) {
+        const cleanCp = sanitizePlace(cp, out.customPlaces.length);
+        if (!cleanCp || Object.prototype.hasOwnProperty.call(customMap, cleanCp.id)) continue;
+        customMap[cleanCp.id] = cleanCp;
+        out.customPlaces.push(cleanCp);
+      }
+    } else if (Array.isArray(def.customPlaces)) {
+      def.customPlaces.forEach((cp) => {
+        customMap[cp.id] = cp;
+        out.customPlaces.push(cp);
+      });
+    }
+
     const dayKeys = ["1", "2", "3_clear", "3_snow", "4"];
     const rawDays = isPlainObject(raw.days) ? raw.days : {};
     dayKeys.forEach((dk) => {
@@ -653,15 +830,16 @@
       for (const s of src.slice(0, 50)) {
         if (!isPlainObject(s)) continue;
         const pid = cleanStr(s.placeId, 48, "");
-        if (!Object.prototype.hasOwnProperty.call(PLACE_MAP, pid)) continue;
+        const placeObj = customMap[pid] || (Object.prototype.hasOwnProperty.call(PLACE_MAP, pid) ? PLACE_MAP[pid] : null);
+        if (!placeObj) continue;
         const uid = cleanStr(s.uid, 48, "");
         cleanStops.push({
           uid: SAFE_ID_RE.test(uid) ? uid : `s_${cleanStops.length}_${Date.now()}`,
           placeId: pid,
           time: cleanStr(s.time, 40, "Flexible") || "Flexible",
           dur: cleanInt(s.dur, 0, 1440, 60),
-          cost: cleanInt(s.cost, 0, 100000, PLACE_MAP[pid].cost || 0),
-          tip: cleanStr(s.tip, 400, PLACE_MAP[pid].notes || "")
+          cost: cleanInt(s.cost, 0, 100000, placeObj.cost || 0),
+          tip: cleanStr(s.tip, 400, placeObj.notes || "")
         });
       }
       out.days[dk] = cleanStops;
@@ -743,7 +921,7 @@
   }
 
   // =========================================================================
-  // 5. STATE MANAGEMENT & 3-LAYER SYNC
+  // 5. STATE MANAGEMENT, MULTI-CITY STORAGE & 3-LAYER SYNC
   // =========================================================================
   let state = loadInitialState();
   let activeTab = "plan";
@@ -756,20 +934,32 @@
   let swapCat = "All";
   let syncPushTimer = null;
 
-  function loadInitialState() {
-    const def = createDefaultState();
-
-    // Read localStorage first so a shared #state= link never steals an existing sheetUrl
-    let localSaved = null;
+  function loadCityState(cityObj) {
+    const def = createDefaultState(cityObj);
+    const key = getCityStorageKey(cityObj.id);
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(key);
       if (raw && raw.length <= MAX_STATE_HASH_LEN * 2) {
         const parsed = safeJsonParse(raw);
         if (isPlainObject(parsed) && parsed.days) {
-          localSaved = sanitizeState(parsed, def, true);
+          const clean = sanitizeState(parsed, def, true);
+          if (!portalMeta.sheetUrl && isValidAppsScriptUrl(clean.sheetUrl)) {
+            portalMeta.sheetUrl = clean.sheetUrl;
+            savePortalMeta();
+          } else if (isValidAppsScriptUrl(portalMeta.sheetUrl)) {
+            clean.sheetUrl = portalMeta.sheetUrl;
+          }
+          return clean;
         }
       }
     } catch (e) {}
+    return def;
+  }
+
+  function loadInitialState() {
+    const cityObj = getActiveCity();
+    const def = createDefaultState(cityObj);
+    const localSaved = loadCityState(cityObj);
 
     try {
       if (location.hash && location.hash.startsWith("#state=") && location.hash.length <= MAX_STATE_HASH_LEN) {
@@ -777,24 +967,26 @@
         const decoded = safeJsonParse(decodeURIComponent(escape(atob(b64))));
         history.replaceState(null, "", location.pathname + location.search);
         if (isPlainObject(decoded) && decoded.days && decoded.cousins) {
-          // Never accept sheetUrl from an untrusted URL hash link
+          // Never accept sheetUrl or accessPin from an untrusted URL hash link
           const base = localSaved || def;
           const sanitized = sanitizeState(decoded, base, false);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+          localStorage.setItem(getCityStorageKey(cityObj.id), JSON.stringify(sanitized));
           return sanitized;
         }
       }
     } catch (e) {}
 
-    return localSaved || def;
+    return localSaved;
   }
 
   function saveState(skipSheetPush = false) {
     state.updatedAt = Date.now();
+    const city = getActiveCity();
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(getCityStorageKey(city.id), JSON.stringify(state));
     } catch (e) {}
-    if (!skipSheetPush && isValidAppsScriptUrl(state.sheetUrl)) {
+    const activeUrl = isValidAppsScriptUrl(state.sheetUrl) ? state.sheetUrl : portalMeta.sheetUrl;
+    if (!skipSheetPush && isValidAppsScriptUrl(activeUrl)) {
       setSyncBadge("syncing", "Saving...");
       clearTimeout(syncPushTimer);
       syncPushTimer = setTimeout(() => pushToGoogleSheet(true), 1500);
@@ -814,41 +1006,103 @@
   }
 
   async function pushToGoogleSheet(silent = false) {
-    const url = cleanStr(state.sheetUrl, 300, "");
+    const url = cleanStr(state.sheetUrl || portalMeta.sheetUrl, 300, "");
     if (!isValidAppsScriptUrl(url)) {
       if (!silent) showToast("Enter a valid https://script.google.com/macros/s/.../exec URL first");
       return;
     }
+    const city = getActiveCity();
     setSyncBadge("syncing", "Syncing...");
     try {
       const payloadState = { ...state, sheetUrl: "" }; // Never transmit personal sheetUrl remotely
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: "save", city: CITY_MODULE, state: payloadState, payload: payloadState, updatedAt: payloadState.updatedAt })
+        body: JSON.stringify({
+          action: "save",
+          city: city.module,
+          pin: portalMeta.accessPin || "",
+          themePreset: portalMeta.brandPreset,
+          state: payloadState,
+          payload: payloadState,
+          updatedAt: payloadState.updatedAt
+        })
       });
       if (!res.ok) throw new Error("HTTP " + res.status);
+      const txt = await res.text();
+      const parsed = safeJsonParse(txt);
+      if (isPlainObject(parsed) && parsed.ok === false) {
+        setSyncBadge("error", "Access Locked");
+        if (!silent) showToast(cleanStr(parsed.error, 120, "Sheet rejected save — check Access PIN"));
+        return;
+      }
       setSyncBadge("live", "Live Sheet");
-      if (!silent) showToast("Synced live to Google Sheet!");
+      if (!silent) showToast(`Synced ${city.name} live to Trip Planner Sheet!`);
     } catch (err) {
       setSyncBadge("error", "Sync Retry");
       if (!silent) showToast("Could not reach Sheet URL — saved locally");
     }
   }
 
+  function applyRemoteRegistry(data) {
+    let metaChanged = false;
+    if (isPlainObject(data) && isPlainObject(data.theme)) {
+      const preset = cleanStr(data.theme.brand_preset, 24, "").toLowerCase();
+      const title = cleanStr(data.theme.portal_title, 32, "");
+      if (THEME_PRESETS.includes(preset) && preset !== portalMeta.brandPreset) {
+        portalMeta.brandPreset = preset;
+        metaChanged = true;
+      }
+      if (title && title !== portalMeta.portalTitle) {
+        portalMeta.portalTitle = title;
+        metaChanged = true;
+      }
+    }
+    if (isPlainObject(data) && Array.isArray(data.cities)) {
+      for (const rc of data.cities.slice(0, 20)) {
+        if (!isPlainObject(rc)) continue;
+        const cid = cleanStr(rc.id, 32, "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+        const cname = cleanStr(rc.name, 36, "");
+        if (!cid || !cname) continue;
+        if (!portalMeta.cities.some((c) => c.id === cid)) {
+          portalMeta.cities.push({
+            id: cid,
+            name: cname,
+            module: cleanStr(rc.module, 36, cname) || cname,
+            dates: cleanStr(rc.dates, 28, "Flexible") || "Flexible",
+            subtitle: cleanStr(rc.subtitle, 48, "4 Cousins") || "4 Cousins"
+          });
+          metaChanged = true;
+        }
+      }
+    }
+    if (metaChanged) {
+      savePortalMeta();
+      applyThemeMeta();
+    }
+  }
+
   async function pullFromGoogleSheet(silent = false) {
-    const url = cleanStr(state.sheetUrl, 300, "");
+    const url = cleanStr(state.sheetUrl || portalMeta.sheetUrl, 300, "");
     if (!isValidAppsScriptUrl(url)) {
       if (!silent) showToast("Enter a valid https://script.google.com/macros/s/.../exec URL first");
       return;
     }
+    const city = getActiveCity();
     setSyncBadge("syncing", "Checking...");
     try {
-      const res = await fetch(`${url}?city=${encodeURIComponent(CITY_MODULE)}&t=${Date.now()}`);
+      const pinParam = portalMeta.accessPin ? `&pin=${encodeURIComponent(portalMeta.accessPin)}` : "";
+      const res = await fetch(`${url}?city=${encodeURIComponent(city.module)}${pinParam}&t=${Date.now()}`);
       if (!res.ok) throw new Error("HTTP " + res.status);
       const txt = await res.text();
       if (txt.length > MAX_STATE_HASH_LEN * 2) throw new Error("Payload too large");
       const data = safeJsonParse(txt);
+      if (isPlainObject(data) && data.ok === false) {
+        setSyncBadge("error", "PIN Needed");
+        if (!silent) showToast(cleanStr(data.error, 120, "Access PIN required in Sync tab"));
+        return;
+      }
+      applyRemoteRegistry(data);
       let remote = data;
       if (isPlainObject(data)) {
         if (isPlainObject(data.state)) remote = data.state;
@@ -859,13 +1113,13 @@
       }
       if (isPlainObject(remote) && remote.days && (!state.updatedAt || (Number(remote.updatedAt) > state.updatedAt))) {
         const keepIdx = state.activeCousinIdx;
-        const keepUrl = state.sheetUrl;
+        const keepUrl = state.sheetUrl || portalMeta.sheetUrl;
         state = sanitizeState(remote, state, false);
         state.activeCousinIdx = keepIdx;
         state.sheetUrl = keepUrl;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        localStorage.setItem(getCityStorageKey(city.id), JSON.stringify(state));
         renderAll();
-        if (!silent) showToast("Pulled latest cousin updates from Sheet!");
+        if (!silent) showToast(`Pulled latest ${city.name} updates from Sheet!`);
       } else if (!silent) {
         showToast("Already up to date with Google Sheet");
       }
@@ -877,11 +1131,123 @@
   }
 
   // =========================================================================
-  // 6. THEME, COUSIN PROFILES & NAVIGATION
+  // 6. THEME, MULTI-CITY STORIES, COUSIN PROFILES & NAVIGATION
   // =========================================================================
   function initTheme() {
     const saved = localStorage.getItem(THEME_KEY);
     if (saved === "dark") document.documentElement.classList.add("dark");
+    applyThemeMeta();
+  }
+
+  function applyThemeMeta() {
+    const preset = THEME_PRESETS.includes(portalMeta.brandPreset) ? portalMeta.brandPreset : "alpine";
+    document.documentElement.dataset.brand = preset;
+    const city = getActiveCity();
+    const titleEl = document.getElementById("portalHeaderTitle");
+    const dateEl = document.getElementById("cityDateBadge");
+    const subEl = document.getElementById("citySubtitleText");
+    if (titleEl) titleEl.textContent = portalMeta.portalTitle || "Trip Planner";
+    if (dateEl) dateEl.textContent = city.dates || "Flexible";
+    if (subEl) subEl.textContent = `${city.name} · ${state.cousins.length} Cousins`;
+    renderCityStoriesBar();
+  }
+
+  function renderCityStoriesBar() {
+    const bar = document.getElementById("cityStoriesBar");
+    if (!bar) return;
+    bar.innerHTML = portalMeta.cities.map((c) => {
+      const act = c.id === portalMeta.activeCityId;
+      return `
+        <button type="button" data-action="switch-city" data-city="${esc(c.id)}" class="shrink-0 flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border text-xs font-bold transition ${act ? "brand-soft brand-text border-teal-500/40 shadow-xs" : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-teal-400"}">
+          <span class="${act ? "story-ring" : "p-0.5 rounded-full bg-slate-200 dark:bg-slate-700"}">
+            <span class="w-6 h-6 rounded-full brand-gradient text-white text-[11px] font-extrabold flex items-center justify-center">${esc(c.name.charAt(0).toUpperCase())}</span>
+          </span>
+          <span class="truncate max-w-[90px]">${esc(c.name)}</span>
+          <span class="text-[10px] font-mono opacity-75 hidden sm:inline">${esc(c.dates)}</span>
+        </button>
+      `;
+    }).join("") + `
+      <button type="button" data-action="open-add-city" class="shrink-0 h-9 px-3 rounded-full border border-dashed border-slate-300 dark:border-slate-600 text-xs font-bold text-slate-500 dark:text-slate-300 hover:border-teal-500 hover:text-[#0F766E] flex items-center gap-1 transition">
+        ${icon("plus", 13)}<span>Add City</span>
+      </button>
+    `;
+  }
+
+  function switchCity(cityId) {
+    const target = portalMeta.cities.find((c) => c.id === cityId);
+    if (!target || target.id === portalMeta.activeCityId) return;
+    saveState(true);
+    portalMeta.activeCityId = target.id;
+    savePortalMeta();
+    state = loadCityState(target);
+    activeDay = 1;
+    expandedUid = null;
+    wikiCat = "All";
+    wikiQuery = "";
+    applyThemeMeta();
+    renderAll();
+    if (isValidAppsScriptUrl(state.sheetUrl || portalMeta.sheetUrl)) {
+      pullFromGoogleSheet(true);
+    }
+    showToast(`Switched to ${target.name}`);
+  }
+
+  async function createCity(e) {
+    e.preventDefault();
+    const nameIn = document.getElementById("newCityName");
+    const datesIn = document.getElementById("newCityDates");
+    const name = cleanStr(nameIn ? nameIn.value : "", 32, "");
+    const dates = cleanStr(datesIn ? datesIn.value : "", 28, "Flexible") || "Flexible";
+    if (!name) return;
+
+    const baseId = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 24) || ("city_" + Date.now());
+    let cid = baseId;
+    let n = 2;
+    while (portalMeta.cities.some((c) => c.id === cid)) {
+      cid = `${baseId}_${n++}`;
+    }
+    const moduleName = name.replace(/[^a-zA-Z0-9 _-]/g, "").trim() || name;
+    const newCity = { id: cid, name, module: moduleName, dates, subtitle: "4 Cousins" };
+
+    saveState(true);
+    portalMeta.cities.push(newCity);
+    portalMeta.activeCityId = cid;
+    savePortalMeta();
+
+    state = createDefaultState(newCity);
+    state.updatedAt = Date.now();
+    try { localStorage.setItem(getCityStorageKey(cid), JSON.stringify(state)); } catch (err) {}
+
+    if (nameIn) nameIn.value = "";
+    if (datesIn) datesIn.value = "";
+    closeModal("addCityModal");
+    activeDay = 1;
+    expandedUid = null;
+    applyThemeMeta();
+    renderAll();
+
+    const url = cleanStr(state.sheetUrl || portalMeta.sheetUrl, 300, "");
+    if (isValidAppsScriptUrl(url)) {
+      try {
+        const payloadState = { ...state, sheetUrl: "" };
+        await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "addCity",
+            pin: portalMeta.accessPin || "",
+            city: newCity.module,
+            cityMeta: newCity,
+            state: payloadState
+          })
+        });
+        showToast(`Created ${name} & synced tab to Trip Planner Sheet!`);
+      } catch (err) {
+        showToast(`Created ${name} locally — push when online`);
+      }
+    } else {
+      showToast(`Created ${name} city module!`);
+    }
   }
 
   function toggleDarkMode() {
@@ -942,33 +1308,38 @@
       });
       saveState();
       renderCousinSwitcher();
+      applyThemeMeta();
       renderAll();
     }
     document.getElementById("cousinMenu").classList.add("hidden");
   }
 
-  const NAV_ITEMS = [
-    { id: "plan", label: "Plan", ic: "calendar" },
-    { id: "wiki", label: "Wiki (66)", ic: "compass" },
-    { id: "notes", label: "Notes", ic: "message" },
-    { id: "budget", label: "Budget", ic: "wallet" },
-    { id: "sync", label: "Sync", ic: "cloud" }
-  ];
+  function getNavItems() {
+    const placeCount = getAllWikiPlaces().length;
+    return [
+      { id: "plan", label: "Plan", ic: "calendar" },
+      { id: "wiki", label: `Wiki (${placeCount})`, ic: "compass" },
+      { id: "notes", label: "Notes", ic: "message" },
+      { id: "budget", label: "Budget", ic: "wallet" },
+      { id: "sync", label: "Sync", ic: "cloud" }
+    ];
+  }
 
   function renderNavs() {
+    const items = getNavItems();
     const unresolvedNotes = state.notes.filter((n) => !n.resolved).length;
-    document.getElementById("desktopNav").innerHTML = NAV_ITEMS.map((item) => {
+    document.getElementById("desktopNav").innerHTML = items.map((item) => {
       const active = activeTab === item.id;
       const badge = item.id === "notes" && unresolvedNotes > 0 ? `<span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">${unresolvedNotes}</span>` : "";
-      return `<button type="button" data-action="switch-tab" data-tab="${item.id}" class="px-3.5 h-8 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${active ? "bg-[#0F766E] text-white shadow-sm" : "text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"}">
+      return `<button type="button" data-action="switch-tab" data-tab="${item.id}" class="px-3.5 h-8 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${active ? "brand-bg text-white shadow-sm" : "text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"}">
         ${icon(item.ic, 14)}<span>${item.label}</span>${badge}
       </button>`;
     }).join("");
 
-    document.getElementById("mobileNav").innerHTML = NAV_ITEMS.map((item) => {
+    document.getElementById("mobileNav").innerHTML = items.map((item) => {
       const active = activeTab === item.id;
-      return `<button type="button" data-action="switch-tab" data-tab="${item.id}" class="flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${active ? "text-[#0F766E] dark:text-teal-400" : "text-slate-500 dark:text-slate-400"}">
-        <div class="w-10 h-7 rounded-full flex items-center justify-center ${active ? "bg-teal-50 dark:bg-teal-950/90" : ""}">
+      return `<button type="button" data-action="switch-tab" data-tab="${item.id}" class="flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${active ? "brand-text" : "text-slate-500 dark:text-slate-400"}">
+        <div class="w-10 h-7 rounded-full flex items-center justify-center ${active ? "brand-soft" : ""}">
           ${icon(item.ic, 18)}
         </div>
         <span>${item.id === "wiki" ? "Wiki" : item.label}</span>
@@ -977,7 +1348,7 @@
   }
 
   function switchTab(tabId) {
-    if (!NAV_ITEMS.some((n) => n.id === tabId)) return;
+    if (!getNavItems().some((n) => n.id === tabId)) return;
     activeTab = tabId;
     NAV_ITEMS.forEach((n) => {
       const sec = document.getElementById("tab-" + n.id);
@@ -1005,9 +1376,10 @@
   function getClosureConflict(place, dayNum) {
     if (!place) return null;
     if (place.closedDay === "Closed") return "Permanently Closed";
-    const dow = DAY_META[dayNum]?.dow;
+    const meta = getDayMeta(dayNum);
+    const dow = meta?.dow;
     if (place.closedDay && place.closedDay !== "None" && place.closedDay === dow) {
-      return `Closed on ${dow} (${DAY_META[dayNum].date})`;
+      return `Closed on ${dow} (${meta.date})`;
     }
     return null;
   }
@@ -1024,37 +1396,40 @@
     const el = document.getElementById("tab-plan");
     const dayKey = getActiveDayKey(activeDay);
     const stops = state.days[dayKey] || [];
-    const meta = DAY_META[activeDay];
+    const meta = getDayMeta(activeDay);
     const cousin = getActiveCousin();
+    const isNaini = isNainital();
 
     const totalMins = stops.reduce((acc, s) => acc + (Number(s.dur) || 0), 0);
     const totalCost = stops.reduce((acc, s) => acc + (Number(s.cost) || 0), 0);
-    const conflicts = stops.map((s) => getClosureConflict(PLACE_MAP[s.placeId], activeDay)).filter(Boolean);
+    const conflicts = stops.map((s) => getClosureConflict(getPlaceById(s.placeId), activeDay)).filter(Boolean);
 
     el.innerHTML = `
-      <div class="p-3 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 flex items-center justify-between gap-2.5">
-        <div class="flex items-start gap-2.5 min-w-0">
-          <span class="mt-0.5 text-[#D97706] dark:text-amber-400 shrink-0">${icon("alert", 16)}</span>
-          <div class="text-xs leading-snug">
-            <span class="font-bold text-amber-900 dark:text-amber-200">Action Needed by Dec 27 (Free Stargazing):</span>
-            <span class="text-amber-800 dark:text-amber-300">ARIES Observatory requires online registration at <span class="font-mono underline">aries.res.in</span> at least 7 days before our Tue Jan 5 visit.</span>
+      ${isNaini ? `
+        <div class="p-3 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 flex items-center justify-between gap-2.5">
+          <div class="flex items-start gap-2.5 min-w-0">
+            <span class="mt-0.5 text-[#D97706] dark:text-amber-400 shrink-0">${icon("alert", 16)}</span>
+            <div class="text-xs leading-snug">
+              <span class="font-bold text-amber-900 dark:text-amber-200">Action Needed by Dec 27 (Free Stargazing):</span>
+              <span class="text-amber-800 dark:text-amber-300">ARIES Observatory requires online registration at <span class="font-mono underline">aries.res.in</span> at least 7 days before our Tue Jan 5 visit.</span>
+            </div>
           </div>
+          <button type="button" data-action="open-detail" data-id="aries_observatory" class="px-2.5 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-bold shrink-0">Details</button>
         </div>
-        <button type="button" data-action="open-detail" data-id="aries_observatory" class="px-2.5 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-bold shrink-0">Details</button>
-      </div>
+      ` : ""}
 
       <div class="grid grid-cols-4 gap-1.5 sm:gap-2">
         ${[1, 2, 3, 4].map((d) => {
-          const m = DAY_META[d];
+          const m = getDayMeta(d);
           const isAct = activeDay === d;
-          return `<button type="button" data-action="select-day" data-day="${d}" class="p-2.5 rounded-2xl border text-left transition ${isAct ? "bg-[#0F766E] text-white border-[#0F766E] shadow-md" : "bg-white dark:bg-[#111827] border-slate-200/90 dark:border-slate-800 hover:border-teal-400"}">
+          return `<button type="button" data-action="select-day" data-day="${d}" class="p-2.5 rounded-2xl border text-left transition ${isAct ? "brand-bg text-white border-teal-500/40 shadow-md" : "bg-white dark:bg-[#111827] border-slate-200/90 dark:border-slate-800 hover:border-teal-400"}">
             <div class="text-[10px] font-mono uppercase ${isAct ? "text-teal-100" : "text-slate-400"}">${m.label}</div>
             <div class="text-xs sm:text-sm font-extrabold truncate">${m.date}</div>
           </button>`;
         }).join("")}
       </div>
 
-      <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-3">
+      <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 ig-card space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 class="text-base sm:text-lg font-extrabold tracking-tight">${esc(meta.title)}</h2>
@@ -1062,11 +1437,11 @@
           </div>
           ${activeDay === 3 ? `
             <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 self-start">
-              <button type="button" data-action="set-day3-mode" data-mode="clear" class="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${state.day3Mode === "clear" ? "bg-white dark:bg-slate-900 text-[#0F766E] dark:text-teal-300 shadow-xs" : "text-slate-500"}">
-                ${icon("sun", 14)}<span>Clear Sky</span>
+              <button type="button" data-action="set-day3-mode" data-mode="clear" class="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${state.day3Mode === "clear" ? "bg-white dark:bg-slate-900 brand-text shadow-xs" : "text-slate-500"}">
+                ${icon("sun", 14)}<span>${isNaini ? "Clear Sky" : "Primary Plan"}</span>
               </button>
               <button type="button" data-action="set-day3-mode" data-mode="snow" class="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${state.day3Mode === "snow" ? "bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-300 shadow-xs" : "text-slate-500"}">
-                ${icon("snow", 14)}<span>Snow Backup</span>
+                ${icon("snow", 14)}<span>${isNaini ? "Snow Backup" : "Backup Plan"}</span>
               </button>
             </div>
           ` : ""}
@@ -1076,7 +1451,7 @@
           <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-mono font-semibold text-slate-700 dark:text-slate-200">
             ${stops.length} stops · ${(totalMins / 60).toFixed(1)} hrs
           </span>
-          <span class="px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/70 font-mono font-semibold text-[#0F766E] dark:text-teal-300">
+          <span class="px-2.5 py-1 rounded-lg brand-soft font-mono font-semibold brand-text">
             ~₹${totalCost}/person (₹${totalCost * 4} for 4)
           </span>
           ${conflicts.length === 0
@@ -1087,8 +1462,22 @@
       </div>
 
       <div class="space-y-3">
+        ${stops.length === 0 ? `
+          <div class="p-6 text-center rounded-2xl bg-white dark:bg-[#111827] border border-dashed border-slate-300 dark:border-slate-700 ig-card space-y-2.5">
+            <p class="text-sm font-extrabold">No stops planned for ${esc(meta.label)} yet</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Paste a Google Maps spot or cafe name — Gemini AI formats hours, menus & tips into this board.</p>
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button type="button" data-action="open-add-spot" class="h-10 px-4 rounded-xl brand-gradient text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+                ${icon("sparkles", 14)}<span>Add New Spot with AI</span>
+              </button>
+              <button type="button" data-action="open-swap" data-day="${esc(dayKey)}" data-idx="" class="h-10 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center gap-1.5">
+                ${icon("compass", 14)}<span>Browse City Wiki</span>
+              </button>
+            </div>
+          </div>
+        ` : ""}
         ${stops.map((stop, idx) => {
-          const p = PLACE_MAP[stop.placeId] || { id: stop.placeId, name: stop.placeId, cat: "Sightseeing", zone: "Nainital", notes: "" };
+          const p = getPlaceById(stop.placeId) || { id: stop.placeId, name: stop.placeId, cat: "Sightseeing", zone: getActiveCity().name, notes: "" };
           const conflict = getClosureConflict(p, activeDay);
           const isExp = expandedUid === stop.uid;
           const v = state.votes[stop.uid] || { up: [], down: [] };
@@ -1096,7 +1485,7 @@
           const downActive = v.down.includes(cousin);
 
           return `
-            <div class="rounded-2xl bg-white dark:bg-[#111827] border ${conflict ? "border-rose-300 dark:border-rose-800" : "border-slate-200/90 dark:border-slate-800"} shadow-xs overflow-hidden transition">
+            <div class="ig-card rounded-2xl bg-white dark:bg-[#111827] border ${conflict ? "border-rose-300 dark:border-rose-800" : "border-slate-200/90 dark:border-slate-800"} overflow-hidden transition">
               <div class="p-3 sm:p-4 flex items-start gap-3 cursor-pointer" data-action="toggle-expand" data-id="${esc(stop.uid)}">
                 ${renderArtwork(p, "w-20 h-20 sm:w-24 sm:h-24 rounded-xl")}
                 <div class="flex-1 min-w-0">
@@ -1182,7 +1571,11 @@
     state.day3Mode = mode === "snow" ? "snow" : "clear";
     saveState();
     renderPlanTab();
-    showToast(state.day3Mode === "snow" ? "Switched Day 3 to Snow/Fog Backup" : "Switched Day 3 to Clear Sky Naina Peak Trek");
+    if (isNainital()) {
+      showToast(state.day3Mode === "snow" ? "Switched Day 3 to Snow/Fog Backup" : "Switched Day 3 to Clear Sky Naina Peak Trek");
+    } else {
+      showToast(state.day3Mode === "snow" ? "Switched Day 3 to Backup Plan" : "Switched Day 3 to Primary Plan");
+    }
   }
 
   function toggleStopExpand(uid) {
@@ -1230,13 +1623,14 @@
     swapContext = { dayKey, index };
     swapCat = "All";
     const dayNum = String(dayKey).startsWith("3") ? 3 : Number(dayKey);
+    const meta = getDayMeta(dayNum);
     const currentStop = index !== null ? state.days[dayKey][index] : null;
-    const curPlace = currentStop ? PLACE_MAP[currentStop.placeId] : null;
+    const curPlace = currentStop ? getPlaceById(currentStop.placeId) : null;
 
     document.getElementById("swapModalTitle").textContent = index !== null
       ? `Swap "${curPlace ? curPlace.name : "Stop"}"`
-      : `Add Stop to ${DAY_META[dayNum].label} (${DAY_META[dayNum].date})`;
-    document.getElementById("swapModalSub").textContent = `Showing weekday closure warnings for ${DAY_META[dayNum].date}`;
+      : `Add Stop to ${meta.label} (${meta.date})`;
+    document.getElementById("swapModalSub").textContent = `Showing weekday closure warnings for ${meta.date}`;
     document.getElementById("swapSearchInput").value = "";
 
     document.getElementById("swapCatChips").innerHTML = SWAP_CATS.map((c) => `
@@ -1264,9 +1658,9 @@
     const curStop = swapContext.index !== null ? state.days[swapContext.dayKey][swapContext.index] : null;
     const curCost = curStop ? (Number(curStop.cost) || 0) : 0;
 
-    const matches = WIKI_PLACES.filter((p) => {
+    const matches = getAllWikiPlaces().filter((p) => {
       if (swapCat !== "All" && p.cat !== swapCat) return false;
-      if (q && !`${p.name} ${p.zone} ${p.cat} ${p.notes}`.toLowerCase().includes(q)) return false;
+      if (q && !`${p.name} ${p.zone} ${p.cat} ${p.famous || ""} ${p.notes}`.toLowerCase().includes(q)) return false;
       return true;
     });
 
@@ -1298,7 +1692,7 @@
 
   function applySwap(placeId) {
     if (!swapContext) return;
-    const p = PLACE_MAP[placeId];
+    const p = getPlaceById(placeId);
     if (!p) return;
     const { dayKey, index } = swapContext;
     if (index !== null && state.days[dayKey][index]) {
@@ -1335,13 +1729,18 @@
 
   function renderWikiTab() {
     const el = document.getElementById("tab-wiki");
+    const places = getAllWikiPlaces();
+    const city = getActiveCity();
     el.innerHTML = `
       <div class="space-y-3">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-2">
           <div>
-            <h2 class="text-base sm:text-lg font-extrabold">Verified Nainital & Bhimtal Wiki</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">All 63 source-checked spots, closures & January winter notes</p>
+            <h2 class="text-base sm:text-lg font-extrabold">${esc(city.name)} Places & Cafes</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">${places.length} spots${isNainital() ? " · winter closures, menus & guides" : " · curated & AI-added"}</p>
           </div>
+          <button type="button" data-action="open-add-spot" class="h-9 px-3 rounded-xl brand-gradient text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 shadow-xs">
+            ${icon("sparkles", 13)}<span>+ Add Spot (AI)</span>
+          </button>
         </div>
 
         <input id="wikiSearchInput" data-input-action="wiki-search" type="text" value="${esc(wikiQuery)}" placeholder="Search places, momos, lakes, closures, phone..." class="w-full h-11 px-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:border-[#0F766E]" />
@@ -1363,7 +1762,7 @@
     const grid = document.getElementById("wikiCardsGrid");
     if (!grid) return;
     const q = wikiQuery.toLowerCase().trim();
-    const filtered = WIKI_PLACES.filter((p) => {
+    const filtered = getAllWikiPlaces().filter((p) => {
       if (wikiCat === "Closed/Alert") {
         if (!(p.status.includes("Closed") || p.status.includes("Conflict") || p.status.includes("Verify") || p.status.includes("Book"))) return false;
       } else if (wikiCat !== "All" && p.cat !== wikiCat) {
@@ -1374,23 +1773,24 @@
     });
 
     if (filtered.length === 0) {
-      grid.innerHTML = `<div class="col-span-full p-8 text-center text-sm text-slate-400">No places match your filter.</div>`;
+      grid.innerHTML = `<div class="col-span-full p-8 text-center text-sm text-slate-400 space-y-3"><p>No spots yet in ${esc(getActiveCity().name)} matching this filter.</p><button type="button" data-action="open-add-spot" class="h-9 px-4 rounded-xl brand-bg text-white text-xs font-bold inline-flex items-center gap-1.5">${icon("sparkles", 13)}<span>Add Spot with AI</span></button></div>`;
       return;
     }
 
     grid.innerHTML = filtered.map((p) => {
       const isAlert = p.status.includes("Closed") || p.status.includes("Conflict") || p.status.includes("Book");
       return `
-        <div class="rounded-2xl bg-white dark:bg-[#111827] border ${p.status === "Closed Alert" ? "border-rose-300 dark:border-rose-800" : "border-slate-200/90 dark:border-slate-800"} overflow-hidden flex flex-col justify-between shadow-xs">
+        <div class="ig-card rounded-2xl bg-white dark:bg-[#111827] border ${p.status === "Closed Alert" ? "border-rose-300 dark:border-rose-800" : "border-slate-200/90 dark:border-slate-800"} overflow-hidden flex flex-col justify-between">
           <div data-action="open-detail" data-id="${esc(p.id)}" class="cursor-pointer">
-            ${renderArtwork(p, "w-full h-36", true, false)}
+            ${renderArtwork(p, "w-full h-44", true, false)}
             <div class="p-3.5 space-y-1.5">
               <div class="flex items-start justify-between gap-2">
                 <h3 class="text-sm font-extrabold leading-snug">${esc(p.name)}</h3>
-                <span class="font-mono text-xs font-bold shrink-0 text-[#0F766E] dark:text-teal-400">${p.cost > 0 ? "₹" + p.cost : "Free"}</span>
+                <span class="font-mono text-xs font-bold shrink-0 brand-text">${p.cost > 0 ? "₹" + p.cost : "Free"}</span>
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${p.status === "Closed Alert" ? "bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300" : isAlert ? "bg-amber-100 text-[#D97706] dark:bg-amber-950 dark:text-amber-300" : "bg-teal-50 text-[#0F766E] dark:bg-teal-950/80 dark:text-teal-300"}">${esc(formatStatusLabel(p.status))}</span>
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${p.status === "Closed Alert" ? "bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300" : isAlert ? "bg-amber-100 text-[#D97706] dark:bg-amber-950 dark:text-amber-300" : "brand-soft brand-text"}">${esc(formatStatusLabel(p.status))}</span>
+                ${p.isCustom ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">Added Spot</span>` : ""}
                 ${p.closedDay && p.closedDay !== "None" && p.closedDay !== "Closed" ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300">Closed ${esc(p.closedDay)}</span>` : ""}
               </div>
               <p class="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">${esc(p.famous || p.notes)}</p>
@@ -1398,7 +1798,7 @@
           </div>
           <div class="px-3.5 py-2.5 bg-slate-50/70 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
             <button type="button" data-action="open-detail" data-id="${esc(p.id)}" class="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-[#0F766E]">Full Intel →</button>
-            <button type="button" data-action="quick-add" data-id="${esc(p.id)}" class="h-8 px-3 rounded-xl bg-[#0F766E] text-white text-xs font-bold flex items-center gap-1">
+            <button type="button" data-action="quick-add" data-id="${esc(p.id)}" class="h-8 px-3 rounded-xl brand-bg text-white text-xs font-bold flex items-center gap-1">
               ${icon("plus", 13)}<span>Add Day ${activeDay}</span>
             </button>
           </div>
@@ -1409,7 +1809,7 @@
   }
 
   function quickAddToActiveDay(placeId) {
-    const p = PLACE_MAP[placeId];
+    const p = getPlaceById(placeId);
     if (!p) return;
     const conflict = getClosureConflict(p, activeDay);
     const dayKey = getActiveDayKey(activeDay);
@@ -1426,9 +1826,11 @@
   }
 
   function openDetailModal(placeId) {
-    const p = PLACE_MAP[placeId];
+    const p = getPlaceById(placeId);
     if (!p) return;
-    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + (p.address || "Nainital"))}`;
+    const city = getActiveCity();
+    const meta = getDayMeta(activeDay);
+    const mapsUrl = p.sourceUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + (p.address || city.name))}`;
 
     document.getElementById("detailModalBody").innerHTML = `
       ${renderArtwork(p, "w-full aspect-[16/9] rounded-2xl", true, true)}
@@ -1436,6 +1838,7 @@
       <div class="space-y-1.5">
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-[#0F766E] dark:bg-teal-950 dark:text-teal-300">${esc(formatStatusLabel(p.status))}</span>
+          ${p.isCustom ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">Community / AI Spot</span>` : ""}
           ${p.closedDay && p.closedDay !== "None" ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300">Closed: ${esc(p.closedDay)}</span>` : ""}
         </div>
         <h2 class="text-lg font-extrabold leading-tight">${esc(p.name)}</h2>
@@ -1461,12 +1864,12 @@
       ` : ""}
 
       <div class="p-3.5 rounded-2xl bg-teal-50/60 dark:bg-teal-950/30 border border-teal-200/70 dark:border-teal-800/50 space-y-1">
-        <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#0F766E] dark:text-teal-300">January 2027 Field Notes & Alerts</div>
-        <p class="text-xs sm:text-sm leading-relaxed text-slate-700 dark:text-slate-200">${esc(p.notes)}</p>
+        <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#0F766E] dark:text-teal-300">${isNainital() ? "January 2027 Field Notes & Alerts" : "Field Notes & Alerts"}</div>
+        <p class="text-xs sm:text-sm leading-relaxed text-slate-700 dark:text-slate-200">${esc(p.notes || "Verified by group.")}</p>
       </div>
 
       <div class="flex flex-wrap gap-2 pt-1">
-        <a href="${esc(mapsUrl)}" target="_blank" rel="noopener noreferrer" class="flex-1 h-11 px-4 rounded-xl bg-[#0F766E] text-white text-xs font-bold flex items-center justify-center gap-1.5">
+        <a href="${esc(mapsUrl)}" target="_blank" rel="noopener noreferrer" class="flex-1 h-11 px-4 rounded-xl brand-bg text-white text-xs font-bold flex items-center justify-center gap-1.5">
           ${icon("pin", 15)}<span>Open in Google Maps</span>${icon("external", 13)}
         </a>
         ${p.phone ? `
@@ -1475,12 +1878,218 @@
           </a>
         ` : ""}
         <button type="button" data-action="quick-add-close-detail" data-id="${esc(p.id)}" class="w-full h-11 rounded-xl border border-teal-600 text-[#0F766E] dark:text-teal-300 text-xs font-extrabold flex items-center justify-center gap-1.5">
-          ${icon("plus", 15)}<span>Add to Day ${activeDay} (${DAY_META[activeDay].date})</span>
+          ${icon("plus", 15)}<span>Add to Day ${activeDay} (${esc(meta.date)})</span>
         </button>
       </div>
     `;
     document.getElementById("detailModal").classList.remove("hidden");
     hydrateAllVisiblePhotos();
+  }
+
+  // =========================================================================
+  // 10B. AI + MANUAL SPOT / CAFE INGESTION MODAL
+  // =========================================================================
+  function openAddSpotModal() {
+    const body = document.getElementById("addSpotModalBody");
+    if (!body) return;
+    const city = getActiveCity();
+    const catOptions = ["Cafe", "Food", "Sightseeing", "Trek", "Temple", "Nature", "Heritage", "Walk", "Market", "Experience", "Stay", "Essential"];
+    const closedOptions = ["None", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Closed"];
+
+    body.innerHTML = `
+      <div class="p-3.5 rounded-2xl brand-soft border space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-extrabold brand-text flex items-center gap-1.5">${icon("sparkles", 14)}<span>AI Quick-Fill (${esc(city.name)})</span></span>
+          <span class="text-[10px] font-mono text-slate-500">Gemini Search</span>
+        </div>
+        <div class="flex gap-2">
+          <input id="aiSpotQuery" type="text" maxlength="280" placeholder="Google Maps link or place name..." class="flex-1 h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+          <button id="aiEnrichBtn" type="button" data-action="ai-enrich-spot" class="h-10 px-3.5 rounded-xl brand-gradient text-white text-xs font-extrabold shrink-0">Auto-Fill</button>
+        </div>
+        <p id="aiEnrichStatus" class="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">Paste a Google Maps URL, Zomato link, or cafe name and tap Auto-Fill — AI checks live hours, cost & menu via your private Sheet.</p>
+      </div>
+
+      <form data-submit-action="add-spot" class="space-y-3 text-xs">
+        <input id="spotSourceUrl" type="hidden" value="" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-slate-400">Spot / Cafe Name *</label>
+            <input id="spotName" type="text" maxlength="90" required placeholder="e.g. Sakley's Restaurant" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-slate-400">Category</label>
+            <select id="spotCat" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+              ${catOptions.map((c) => `<option value="${c}">${c}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-slate-400">Zone / Area</label>
+            <input id="spotZone" type="text" maxlength="48" placeholder="${esc(city.name)}" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-slate-400">Est. Cost / Person (₹)</label>
+            <input id="spotCost" type="number" min="0" max="100000" value="0" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-slate-400">Timings / Hours</label>
+            <input id="spotHours" type="text" maxlength="80" placeholder="9:00 AM–10:00 PM" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-slate-400">Closed Day</label>
+            <select id="spotClosedDay" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+              ${closedOptions.map((d) => `<option value="${d}">${d === "None" ? "Open All Days" : d}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-slate-400">Phone (Optional)</label>
+            <input id="spotPhone" type="text" maxlength="24" placeholder="+91 ..." class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-slate-400">Address / Landmark</label>
+            <input id="spotAddress" type="text" maxlength="140" placeholder="Near Mall Road..." class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+          </div>
+        </div>
+
+        <div>
+          <label class="text-[10px] font-bold uppercase text-slate-400">Famous Menu / Activities</label>
+          <input id="spotFamous" type="text" maxlength="300" placeholder="Hot chocolate, woodfired pizza, sunset view..." class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+        </div>
+
+        <div>
+          <label class="text-[10px] font-bold uppercase text-slate-400">Traveler Notes / Warnings</label>
+          <textarea id="spotNotes" rows="2" maxlength="360" placeholder="Best time to visit, booking tips, parking..." class="mt-1 w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"></textarea>
+        </div>
+
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+          <input id="spotAddToDay" type="checkbox" checked class="w-4 h-4 accent-[#0F766E] rounded" />
+          <span>Also add directly to Day ${activeDay} itinerary</span>
+        </label>
+
+        <button type="submit" class="w-full h-11 rounded-xl brand-bg text-white text-xs font-extrabold">Save Spot to ${esc(city.name)} & Sync</button>
+      </form>
+    `;
+    document.getElementById("addSpotModal").classList.remove("hidden");
+  }
+
+  async function enrichSpotWithAI() {
+    const queryEl = document.getElementById("aiSpotQuery");
+    const statusEl = document.getElementById("aiEnrichStatus");
+    const btn = document.getElementById("aiEnrichBtn");
+    const q = cleanStr(queryEl ? queryEl.value : "", 280, "");
+    if (!q) {
+      if (statusEl) statusEl.textContent = "Enter a Google Maps URL or place name first.";
+      return;
+    }
+    const url = cleanStr(state.sheetUrl || portalMeta.sheetUrl, 300, "");
+    if (!isValidAppsScriptUrl(url)) {
+      if (statusEl) statusEl.textContent = "Connect your private Trip Planner Apps Script URL in Sync first (or fill the form manually below).";
+      showToast("Connect Google Sheet URL in Sync for AI Auto-Fill");
+      return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = "Searching..."; }
+    if (statusEl) statusEl.textContent = "Asking Gemini AI via your private Apps Script + Google Search...";
+
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "enrichSpot",
+          pin: portalMeta.accessPin || "",
+          city: getActiveCity().module,
+          query: q
+        })
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const txt = await res.text();
+      const data = safeJsonParse(txt);
+      if (!isPlainObject(data) || data.ok === false || !isPlainObject(data.spot)) {
+        const errMsg = (isPlainObject(data) && cleanStr(data.error, 140, "")) || "AI could not enrich this query.";
+        if (statusEl) statusEl.textContent = errMsg;
+        showToast(errMsg);
+        return;
+      }
+
+      const sp = sanitizePlace({
+        ...data.spot,
+        sourceUrl: /^https:\/\//i.test(q) ? q : (data.spot.sourceUrl || "")
+      });
+      if (!sp) throw new Error("Empty spot data");
+
+      document.getElementById("spotName").value = sp.name;
+      document.getElementById("spotCat").value = sp.cat;
+      document.getElementById("spotZone").value = sp.zone;
+      document.getElementById("spotCost").value = String(sp.cost || 0);
+      document.getElementById("spotHours").value = sp.hours;
+      document.getElementById("spotClosedDay").value = sp.closedDay;
+      document.getElementById("spotPhone").value = sp.phone;
+      document.getElementById("spotAddress").value = sp.address;
+      document.getElementById("spotFamous").value = sp.famous;
+      document.getElementById("spotNotes").value = sp.notes;
+      document.getElementById("spotSourceUrl").value = sp.sourceUrl || "";
+      if (statusEl) statusEl.textContent = "AI formatted spot accurately! Review any field below and tap Save Spot.";
+      showToast("AI Auto-Filled spot details!");
+    } catch (err) {
+      if (statusEl) statusEl.textContent = "Could not reach AI endpoint — check Sync PIN/script or fill manually below.";
+      showToast("AI Auto-Fill failed — manual entry ready");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Auto-Fill"; }
+    }
+  }
+
+  function saveCustomSpot(e) {
+    e.preventDefault();
+    const city = getActiveCity();
+    const spot = sanitizePlace({
+      id: "spot_" + Date.now(),
+      name: document.getElementById("spotName").value,
+      cat: document.getElementById("spotCat").value,
+      zone: document.getElementById("spotZone").value || city.name,
+      cost: document.getElementById("spotCost").value,
+      hours: document.getElementById("spotHours").value,
+      closedDay: document.getElementById("spotClosedDay").value,
+      phone: document.getElementById("spotPhone").value,
+      address: document.getElementById("spotAddress").value,
+      famous: document.getElementById("spotFamous").value,
+      notes: document.getElementById("spotNotes").value,
+      sourceUrl: document.getElementById("spotSourceUrl").value,
+      status: "Verified"
+    });
+    if (!spot) {
+      showToast("Enter a valid spot name");
+      return;
+    }
+
+    state.customPlaces = Array.isArray(state.customPlaces) ? state.customPlaces : [];
+    state.customPlaces.unshift(spot);
+
+    const addDayEl = document.getElementById("spotAddToDay");
+    if (addDayEl && addDayEl.checked) {
+      const dk = getActiveDayKey(activeDay);
+      state.days[dk].push({
+        uid: "cust_" + Date.now(),
+        placeId: spot.id,
+        time: "Flexible",
+        dur: 60,
+        cost: spot.cost,
+        tip: spot.notes || spot.famous
+      });
+    }
+
+    saveState();
+    closeModal("addSpotModal");
+    renderAll();
+    showToast(`Saved ${spot.name} to ${city.name}!`);
   }
 
   // =========================================================================
@@ -1774,104 +2383,283 @@
   }
 
   // =========================================================================
-  // 13. TAB 5: SYNC & SHARE (HARDENED GOOGLE APPS SCRIPT + WHATSAPP LINK)
+  // 13. TAB 5: SYNC, REMOTE DB & PRIVATE AI APPS SCRIPT
   // =========================================================================
-  const APPS_SCRIPT_CODE = `function getCityTab_(e, parsed) {
+  const APPS_SCRIPT_CODE = `function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getCityTab_(e, parsed) {
   var raw = (parsed && parsed.city) || (e && e.parameter && e.parameter.city) || "Nainital";
   var clean = String(raw).replace(/[^a-zA-Z0-9 _-]/g, "").trim();
   return clean || "Nainital";
 }
 
+function checkPin_(e, parsed) {
+  var reqPin = PropertiesService.getScriptProperties().getProperty("ACCESS_PIN");
+  if (!reqPin) return true;
+  var got = (parsed && parsed.pin) || (e && e.parameter && e.parameter.pin) || "";
+  return String(got) === String(reqPin);
+}
+
+function readCities_(ss) {
+  var sh = ss.getSheetByName("_Cities");
+  if (!sh || sh.getLastRow() < 2) return [];
+  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues();
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i][0] && rows[i][1]) {
+      out.push({
+        id: String(rows[i][0]),
+        name: String(rows[i][1]),
+        module: String(rows[i][2] || rows[i][1]),
+        dates: String(rows[i][3] || "Flexible"),
+        subtitle: String(rows[i][4] || "4 Cousins")
+      });
+    }
+  }
+  return out;
+}
+
+function readTheme_(ss) {
+  var sh = ss.getSheetByName("_Theme");
+  var theme = {};
+  if (!sh || sh.getLastRow() < 2) return theme;
+  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i][0]) theme[String(rows[i][0])] = String(rows[i][1] || "");
+  }
+  return theme;
+}
+
+function enrichSpotWithGemini_(query, city) {
+  var apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
+  if (!apiKey) {
+    return { ok: false, error: "Set GEMINI_API_KEY in Apps Script Project Settings -> Script Properties." };
+  }
+  var payload = {
+    model: "gemini-4-hydrogen",
+    input: "Research and return accurate verified details for this spot or cafe in " + city + ": " + query + ". Fill hours, est. cost per person in INR (integer), phone if available, exact address, famous dishes or activities, and practical notes or closedDay (None, Mon, Tue, Wed, Thu, Fri, Sat, Sun, or Closed).",
+    tools: [{ type: "google_search" }, { type: "url_context" }],
+    response_format: {
+      type: "text",
+      mime_type: "application/json",
+      schema: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          cat: { type: "string" },
+          zone: { type: "string" },
+          rating: { type: "number" },
+          closedDay: { type: "string" },
+          hours: { type: "string" },
+          cost: { type: "integer" },
+          phone: { type: "string" },
+          address: { type: "string" },
+          status: { type: "string" },
+          famous: { type: "string" },
+          notes: { type: "string" }
+        },
+        required: ["name", "cat", "zone", "hours", "cost", "address", "famous", "notes"]
+      }
+    }
+  };
+  var resp = UrlFetchApp.fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+    method: "post",
+    contentType: "application/json",
+    headers: { "x-goog-api-key": apiKey, "Api-Revision": "2026-05-20" },
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+  if (resp.getResponseCode() >= 400) {
+    return { ok: false, error: "Gemini API HTTP " + resp.getResponseCode() };
+  }
+  var data = JSON.parse(resp.getContentText());
+  var rawText = "";
+  var outputs = data && data.outputs ? data.outputs : [];
+  for (var i = outputs.length - 1; i >= 0; i--) {
+    var stp = outputs[i];
+    if (stp.type === "model_output" || stp.role === "model" || !stp.type) {
+      if (typeof stp.text === "string" && stp.text) { rawText = stp.text; break; }
+      if (Array.isArray(stp.content)) {
+        for (var j = 0; j < stp.content.length; j++) {
+          if (stp.content[j].type === "text" && stp.content[j].text) {
+            rawText = stp.content[j].text;
+            break;
+          }
+        }
+      }
+      if (rawText) break;
+    }
+  }
+  if (!rawText) return { ok: false, error: "Gemini returned no text output" };
+  return { ok: true, spot: JSON.parse(rawText) };
+}
+
 function doGet(e) {
+  if (!checkPin_(e, null)) {
+    return jsonOut_({ ok: false, error: "Access PIN required or invalid" });
+  }
   var tab = getCityTab_(e, null);
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(tab) || ss.insertSheet(tab);
   var val = sheet.getRange("B2").getValue();
-  return ContentService.createTextOutput(val || "{}")
-    .setMimeType(ContentService.MimeType.JSON);
+  var stateObj = null;
+  if (val && typeof val === "string" && val.trim().charAt(0) === "{") {
+    try {
+      var parsed = JSON.parse(val);
+      stateObj = parsed.state || parsed.payload || parsed;
+    } catch (err) {}
+  }
+  return jsonOut_({
+    ok: true,
+    city: tab,
+    cities: readCities_(ss),
+    theme: readTheme_(ss),
+    state: stateObj
+  });
 }
 
 function doPost(e) {
   var raw = e && e.postData && e.postData.contents ? String(e.postData.contents) : "";
-  if (!raw || raw.length > 200000) {
-    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: "Invalid payload size" }))
-      .setMimeType(ContentService.MimeType.JSON);
+  if (!raw || raw.length > 250000) {
+    return jsonOut_({ ok: false, error: "Invalid payload size" });
   }
   var parsed = JSON.parse(raw);
-  var st = parsed && (parsed.state || parsed.payload);
-  if (!parsed || typeof parsed !== "object" || !st) {
-    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: "Missing state" }))
-      .setMimeType(ContentService.MimeType.JSON);
+  if (!parsed || typeof parsed !== "object") {
+    return jsonOut_({ ok: false, error: "Invalid JSON body" });
   }
-  var tab = getCityTab_(e, parsed);
+  if (!checkPin_(e, parsed)) {
+    return jsonOut_({ ok: false, error: "Invalid Access PIN" });
+  }
+  if (parsed.action === "enrichSpot") {
+    return jsonOut_(enrichSpotWithGemini_(String(parsed.query || ""), getCityTab_(e, parsed)));
+  }
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
   var lock = LockService.getScriptLock();
   lock.waitLock(5000);
   try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = ss.getSheetByName(tab) || ss.insertSheet(tab);
-    sheet.getRange("A1:C1").setValues([["City_Module", "JSON_Payload", "Updated_At"]]);
-    sheet.getRange("A2").setValue(tab.toLowerCase());
-    sheet.getRange("B2").setValue(JSON.stringify({ state: st }));
-    sheet.getRange("C2").setValue(new Date().toISOString());
-    if (st.cousins) {
-      sheet.getRange("A4:B4").setValues([["Cousin_Profiles", (st.cousins || []).join(", ")]]);
+    if (parsed.action === "addCity" && parsed.cityMeta) {
+      var cm = parsed.cityMeta;
+      var cs = ss.getSheetByName("_Cities") || ss.insertSheet("_Cities");
+      if (cs.getLastRow() < 1) {
+        cs.getRange("A1:E1").setValues([["City_ID", "Name", "Tab_Module", "Dates", "Subtitle"]]);
+      }
+      var existing = readCities_(ss);
+      var found = existing.some(function (x) { return x.id === String(cm.id); });
+      if (!found) {
+        cs.appendRow([String(cm.id || ""), String(cm.name || ""), String(cm.module || ""), String(cm.dates || ""), String(cm.subtitle || "")]);
+      }
     }
-    var notes = Array.isArray(st.notes) ? st.notes : [];
-    sheet.getRange("A5:D5").setValues([["Note_Tag", "Author", "Scope", "Comment"]]);
-    if (sheet.getLastRow() > 5) {
-      sheet.getRange(6, 1, sheet.getLastRow() - 5, 4).clearContent();
+
+    if (parsed.themePreset) {
+      var ts = ss.getSheetByName("_Theme");
+      if (ts && ts.getLastRow() >= 2) {
+        var tRows = ts.getRange(2, 1, ts.getLastRow() - 1, 1).getValues();
+        for (var k = 0; k < tRows.length; k++) {
+          if (String(tRows[k][0]) === "brand_preset") {
+            ts.getRange(k + 2, 2).setValue(String(parsed.themePreset));
+            break;
+          }
+        }
+      }
     }
-    if (notes.length > 0) {
-      var rows = notes.map(function (n) { return [n.tag || "", n.author || "", n.scope || "", n.text || ""]; });
-      sheet.getRange(6, 1, rows.length, 4).setValues(rows);
+
+    var st = parsed.state || parsed.payload;
+    if (st) {
+      var tab = getCityTab_(e, parsed);
+      var sheet = ss.getSheetByName(tab) || ss.insertSheet(tab);
+      sheet.getRange("A1:C1").setValues([["City_Module", "JSON_Payload", "Updated_At"]]);
+      sheet.getRange("A2").setValue(tab.toLowerCase());
+      sheet.getRange("B2").setValue(JSON.stringify({ state: st }));
+      sheet.getRange("C2").setValue(new Date().toISOString());
+      if (st.cousins) {
+        sheet.getRange("A4:B4").setValues([["Cousin_Profiles", (st.cousins || []).join(", ")]]);
+      }
+      var notes = Array.isArray(st.notes) ? st.notes : [];
+      sheet.getRange("A5:D5").setValues([["Note_Tag", "Author", "Scope", "Comment"]]);
+      if (sheet.getLastRow() > 5) {
+        sheet.getRange(6, 1, sheet.getLastRow() - 5, 4).clearContent();
+      }
+      if (notes.length > 0) {
+        var rows = notes.map(function (n) { return [n.tag || "", n.author || "", n.scope || "", n.text || ""]; });
+        sheet.getRange(6, 1, rows.length, 4).setValues(rows);
+      }
     }
   } finally {
     lock.releaseLock();
   }
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, city: tab }))
-    .setMimeType(ContentService.MimeType.JSON);
+  return jsonOut_({ ok: true, city: getCityTab_(e, parsed), cities: readCities_(ss) });
 }`;
 
   function renderSyncTab() {
     const el = document.getElementById("tab-sync");
+    const city = getActiveCity();
+    const curUrl = state.sheetUrl || portalMeta.sheetUrl || "";
+    const presets = [
+      { id: "alpine", label: "Alpine Teal (Default)" },
+      { id: "ocean", label: "Ocean Blue" },
+      { id: "sunset", label: "Sunset Terracotta" },
+      { id: "plum", label: "Plum Violet" }
+    ];
+
     el.innerHTML = `
       <div class="space-y-4">
         <div>
-          <h2 class="text-base sm:text-lg font-extrabold">Live Sync & Cousin Sharing</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Syncs profiles, comments, votes & budget via <span class="font-bold text-[#0F766E] dark:text-teal-400">Trip Planner → ${CITY_MODULE}</span></p>
+          <h2 class="text-base sm:text-lg font-extrabold">Live Sync, Private Access & Remote Theme</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Multi-city DB via <span class="font-bold brand-text">Trip Planner → ${esc(city.module)}</span></p>
         </div>
 
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-sm font-extrabold">1. Google Sheet Live Sync</span>
-            <span class="px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950 text-[#0F766E] dark:text-teal-300 text-[10px] font-bold">Trip Planner · ${CITY_MODULE}</span>
+            <span class="text-sm font-extrabold">1. Private Google Sheet + AI Bridge</span>
+            <span class="px-2 py-0.5 rounded-full brand-soft brand-text text-[10px] font-bold">Trip Planner · ${esc(city.module)}</span>
           </div>
           <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            Connected sheet: <a href="${TRIP_SHEET_URL}" target="_blank" rel="noopener noreferrer" class="font-bold text-[#0F766E] dark:text-teal-400 underline">Trip Planner (${CITY_MODULE} tab)</a>. Paste your Apps Script <span class="font-mono">/exec</span> URL below (or share it with Antigravity to embed permanently for all cousins).
+            Database sheet: <a href="${TRIP_SHEET_URL}" target="_blank" rel="noopener noreferrer" class="font-bold brand-text underline">Trip Planner (_Cities / _Theme / ${esc(city.module)})</a>. Paste your deployed Apps Script <span class="font-mono">/exec</span> URL below. Keep your <span class="font-mono">GEMINI_API_KEY</span> & optional <span class="font-mono">ACCESS_PIN</span> safely inside Apps Script <strong>Script Properties</strong> (never in client code).
           </p>
-          <input id="sheetUrlInput" type="url" value="${esc(state.sheetUrl || "")}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
+          <input id="sheetUrlInput" type="url" value="${esc(curUrl)}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
           <div class="grid grid-cols-3 gap-2">
-            <button type="button" data-action="save-sheet-url" class="h-10 rounded-xl bg-[#0F766E] text-white text-xs font-bold">Save URL</button>
+            <button type="button" data-action="save-sheet-url" class="h-10 rounded-xl brand-bg text-white text-xs font-bold">Save URL</button>
             <button type="button" data-action="pull-sheet" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1">${icon("refresh", 13)}<span>Pull</span></button>
             <button type="button" data-action="push-sheet" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1">${icon("cloud", 13)}<span>Push</span></button>
           </div>
+
+          <div class="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1">${icon("lock", 11)}<span>Private Group PIN (Optional)</span></label>
+              <div class="mt-1 flex gap-1.5">
+                <input id="accessPinInput" type="password" maxlength="32" value="${esc(portalMeta.accessPin || "")}" placeholder="Enter ACCESS_PIN" class="flex-1 h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
+                <button type="button" data-action="save-pin" class="h-9 px-3 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold">Save PIN</button>
+              </div>
+            </div>
+            <div>
+              <label class="text-[10px] font-bold uppercase text-slate-400">Theme Schema (_Theme Preset)</label>
+              <select id="themePresetSelect" data-change-action="theme-preset" class="mt-1 w-full h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+                ${presets.map((pr) => `<option value="${pr.id}" ${portalMeta.brandPreset === pr.id ? "selected" : ""}>${esc(pr.label)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
           <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-            <span class="text-[11px] text-slate-500">Multi-city Apps Script (writes to <span class="font-mono">${CITY_MODULE}</span> tab in Trip Planner)</span>
+            <span class="text-[11px] text-slate-500">Multi-city + Gemini 4 AI Apps Script (uses Script Properties)</span>
             <button type="button" data-action="copy-script" class="h-8 px-3 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1 shrink-0">
               ${icon("copy", 12)}<span>Copy Script</span>
             </button>
           </div>
         </div>
 
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-3">
           <h3 class="text-sm font-extrabold">2. Instant WhatsApp Snapshot Link</h3>
-          <p class="text-xs text-slate-600 dark:text-slate-300">Encodes your itinerary, votes & budget into a link (never leaks or overrides your Sheet URL).</p>
-          <button type="button" data-action="copy-share-url" class="w-full h-11 rounded-xl bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 text-[#0F766E] dark:text-teal-300 text-xs font-extrabold flex items-center justify-center gap-2">
-            ${icon("share", 15)}<span>Copy Shareable Trip Link</span>
+          <p class="text-xs text-slate-600 dark:text-slate-300">Encodes itinerary, custom spots, votes & budget for ${esc(city.name)} (never leaks or overrides your Sheet URL or Access PIN).</p>
+          <button type="button" data-action="copy-share-url" class="w-full h-11 rounded-xl brand-soft border brand-text text-xs font-extrabold flex items-center justify-center gap-2">
+            ${icon("share", 15)}<span>Copy Shareable ${esc(city.name)} Link</span>
           </button>
         </div>
 
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-3">
           <h3 class="text-sm font-extrabold">3. Offline JSON Backup & Reset</h3>
           <div class="grid grid-cols-2 gap-2">
             <button type="button" data-action="export-json" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Export JSON</button>
@@ -1886,6 +2674,8 @@ function doPost(e) {
     const raw = (document.getElementById("sheetUrlInput").value || "").trim();
     if (!raw) {
       state.sheetUrl = "";
+      portalMeta.sheetUrl = "";
+      savePortalMeta();
       saveState(true);
       setSyncBadge("offline", "Offline Ready");
       showToast("Cleared Sheet URL");
@@ -1896,13 +2686,38 @@ function doPost(e) {
       return;
     }
     state.sheetUrl = raw;
+    portalMeta.sheetUrl = raw;
+    savePortalMeta();
     saveState(true);
     pullFromGoogleSheet(false);
   }
 
+  function saveAccessPin() {
+    const el = document.getElementById("accessPinInput");
+    portalMeta.accessPin = cleanStr(el ? el.value : "", 32, "");
+    savePortalMeta();
+    showToast(portalMeta.accessPin ? "Saved private Access PIN locally" : "Cleared Access PIN");
+    if (isValidAppsScriptUrl(state.sheetUrl || portalMeta.sheetUrl)) {
+      pullFromGoogleSheet(false);
+    }
+  }
+
+  function changeThemePreset(preset) {
+    if (!THEME_PRESETS.includes(preset)) return;
+    portalMeta.brandPreset = preset;
+    savePortalMeta();
+    applyThemeMeta();
+    renderNavs();
+    renderActiveTab();
+    if (isValidAppsScriptUrl(state.sheetUrl || portalMeta.sheetUrl)) {
+      pushToGoogleSheet(true);
+    }
+    showToast(`Theme set to ${preset}`);
+  }
+
   function copyShareUrl() {
     try {
-      const shareable = { ...state, sheetUrl: "" };
+      const shareable = { ...state, sheetUrl: "", accessPin: undefined };
       const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(shareable))));
       const url = location.origin + location.pathname + "#state=" + b64;
       copyText(url, "Shareable trip link copied!");
@@ -1912,28 +2727,29 @@ function doPost(e) {
   }
 
   function exportJson() {
-    const safeExport = { ...state, sheetUrl: "" };
+    const safeExport = { ...state, sheetUrl: "", accessPin: undefined };
     const blob = new Blob([JSON.stringify(safeExport, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "nainital_jan_2027_trip.json";
+    a.download = `${getActiveCity().id}_trip_backup.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function resetToDefault() {
-    if (!confirm("Reset itinerary, votes & budget back to defaults? (Your renamed cousin profiles will be kept.)")) return;
-    const keepUrl = isValidAppsScriptUrl(state.sheetUrl) ? state.sheetUrl : "";
+    const city = getActiveCity();
+    if (!confirm(`Reset ${city.name} itinerary, votes & budget back to defaults? (Profiles kept.)`)) return;
+    const keepUrl = isValidAppsScriptUrl(state.sheetUrl || portalMeta.sheetUrl) ? (state.sheetUrl || portalMeta.sheetUrl) : "";
     const keepCousins = Array.isArray(state.cousins) && state.cousins.length === 4 ? state.cousins.slice() : null;
     const keepIdx = cleanInt(state.activeCousinIdx, 0, 3, 0);
-    state = createDefaultState();
+    state = createDefaultState(city);
     state.sheetUrl = keepUrl;
     if (keepCousins) state.cousins = keepCousins;
     state.activeCousinIdx = keepIdx;
     saveState();
     renderAll();
-    showToast("Reset itinerary & budget (profiles kept)");
+    showToast(`Reset ${city.name} (profiles kept)`);
   }
 
   // =========================================================================
@@ -2051,6 +2867,11 @@ function doPost(e) {
       case "toggle-note-like": toggleNoteLike(target.dataset.id); break;
       case "toggle-note-resolved": toggleNoteResolved(target.dataset.id); break;
       case "toggle-budget-settled": toggleBudgetSettled(Number(target.dataset.idx)); break;
+      case "switch-city": switchCity(target.dataset.city); break;
+      case "open-add-city": document.getElementById("addCityModal").classList.remove("hidden"); break;
+      case "open-add-spot": openAddSpotModal(); break;
+      case "ai-enrich-spot": enrichSpotWithAI(); break;
+      case "save-pin": saveAccessPin(); break;
       case "save-sheet-url": saveSheetUrl(); break;
       case "pull-sheet": pullFromGoogleSheet(false); break;
       case "push-sheet": pushToGoogleSheet(false); break;
@@ -2075,6 +2896,7 @@ function doPost(e) {
     if (act === "budget-amount") updateBudgetAmount(Number(e.target.dataset.idx), e.target.value);
     else if (act === "budget-payer") updateBudgetPayer(Number(e.target.dataset.idx), e.target.value);
     else if (act === "toggle-packing") togglePacking(Number(e.target.dataset.idx));
+    else if (act === "theme-preset") changeThemePreset(e.target.value);
   });
 
   document.addEventListener("submit", (e) => {
@@ -2082,12 +2904,14 @@ function doPost(e) {
     if (act === "add-note") addNote(e);
     else if (act === "add-expense") addExpense(e);
     else if (act === "add-packing") addPackingItem(e);
+    else if (act === "add-spot") saveCustomSpot(e);
+    else if (act === "create-city") createCity(e);
   });
 
   // Boot
   initTheme();
   renderAll();
-  if (isValidAppsScriptUrl(state.sheetUrl)) {
+  if (isValidAppsScriptUrl(state.sheetUrl || portalMeta.sheetUrl)) {
     pullFromGoogleSheet(true);
     setInterval(() => pullFromGoogleSheet(true), 20000);
   }
