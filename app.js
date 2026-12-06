@@ -830,7 +830,7 @@
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: "save", state: payloadState })
+        body: JSON.stringify({ action: "save", state: payloadState, payload: payloadState, updatedAt: payloadState.updatedAt })
       });
       if (!res.ok) throw new Error("HTTP " + res.status);
       setSyncBadge("live", "Live Sheet");
@@ -854,7 +854,14 @@
       const txt = await res.text();
       if (txt.length > MAX_STATE_HASH_LEN * 2) throw new Error("Payload too large");
       const data = safeJsonParse(txt);
-      const remote = isPlainObject(data) && isPlainObject(data.state) ? data.state : data;
+      let remote = data;
+      if (isPlainObject(data)) {
+        if (isPlainObject(data.state)) remote = data.state;
+        else if (isPlainObject(data.payload)) remote = data.payload;
+        else if (typeof data.payload === "string" && data.payload.trim().startsWith("{")) {
+          remote = safeJsonParse(data.payload);
+        }
+      }
       if (isPlainObject(remote) && remote.days && (!state.updatedAt || (Number(remote.updatedAt) > state.updatedAt))) {
         const keepIdx = state.activeCousinIdx;
         const keepUrl = state.sheetUrl;
