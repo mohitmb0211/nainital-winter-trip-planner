@@ -12,6 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <script src="./js/config.js" defer></script>
+  <script src="./js/data.js" defer></script>
   <script src="./js/db.js" defer></script>
   <script src="./js/ui.js" defer></script>
   <script src="./js/main.js" defer></script>
@@ -28,10 +29,10 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <h1 id="portalHeaderTitle" class="text-sm sm:text-base font-extrabold tracking-tight truncate">Trip Vault</h1>
-            <span id="cityDateBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold brand-soft brand-text border">Any Dates</span>
+            <h1 id="portalHeaderTitle" class="text-sm sm:text-base font-extrabold tracking-tight truncate">Trip Planner</h1>
+            <span id="cityDateBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold brand-soft brand-text border">Jan 4–7</span>
           </div>
-          <p id="citySubtitleText" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Visual Preview · Private DB</p>
+          <p id="citySubtitleText" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Nainital · 4 Cousins</p>
         </div>
       </div>
 
@@ -40,14 +41,14 @@
         <!-- Live Vault / DB Status Pill -->
         <button type="button" data-action="switch-tab" data-tab="sync" id="syncHeaderPill" title="Open Vault & Multi-DB Sync" class="h-9 px-2.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-teal-500 transition">
           <span id="syncDot" class="w-2 h-2 rounded-full bg-teal-500"></span>
-          <span id="syncLabel" class="hidden sm:inline">Public Preview</span>
+          <span id="syncLabel" class="hidden sm:inline">Offline Ready</span>
         </button>
 
         <!-- Active Profile Switcher -->
         <div class="relative">
           <button type="button" data-action="toggle-cousin-menu" id="cousinSwitcherBtn" class="h-9 px-2.5 rounded-full brand-soft border brand-text flex items-center gap-1.5 text-xs font-bold">
-            <span id="activeCousinAvatar" class="w-5 h-5 rounded-full brand-bg text-white text-[10px] flex items-center justify-center font-mono">T</span>
-            <span id="activeCousinName" class="max-w-[68px] truncate">Traveler 1</span>
+            <span id="activeCousinAvatar" class="w-5 h-5 rounded-full brand-bg text-white text-[10px] flex items-center justify-center font-mono">C</span>
+            <span id="activeCousinName" class="max-w-[68px] truncate">Cousin 1</span>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div id="cousinMenu" class="hidden absolute right-0 mt-1.5 w-52 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 shadow-xl p-1.5 z-50">

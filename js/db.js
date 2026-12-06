@@ -5,6 +5,7 @@
   "use strict";
 
   const C = window.TripApp.cfg;
+  const D0 = window.TripApp.data;
 
   // Complete Relational Multi-DB Apps Script (Supports arbitrary cities, dates, 1..N days & Script Properties AI)
   const APPS_SCRIPT_CODE = `function jsonOut_(obj) {
@@ -487,17 +488,36 @@ function doPost(e) {
   }
 
   function loadPortalMeta() {
+    const baseNaini = D0 ? D0.BUILTIN_CITY_NAINITAL : {
+      id: "nainital", name: "Nainital", module: "Nainital", dates: "Jan 4–7",
+      startDate: "2027-01-04", endDate: "2027-01-07", subtitle: "4 Cousins · Dehradun Loop", dayMeta: {}
+    };
     const def = {
-      activeCityId: C.SHOWCASE_CITY.id,
-      cities: [{ ...C.SHOWCASE_CITY }],
+      activeCityId: "nainital",
+      cities: [{ ...baseNaini }],
       brandPreset: "alpine",
-      portalTitle: "Trip Vault",
+      portalTitle: "Trip Planner",
       accessPin: "",
       sheetUrl: ""
     };
     try {
-      const raw = localStorage.getItem(C.META_STORAGE_KEY);
-      if (!raw || raw.length > 100000) return def;
+      // Preserve existing sheetUrl from legacy nainital_2027_master_v2 or trip_planner_meta_v1
+      let legacySheetUrl = "";
+      try {
+        const legStateRaw = localStorage.getItem(C.LEGACY_NAINITAL_KEY);
+        if (legStateRaw) {
+          const legParsed = C.safeJsonParse(legStateRaw);
+          if (C.isPlainObject(legParsed) && C.isValidAppsScriptUrl(legParsed.sheetUrl)) {
+            legacySheetUrl = C.cleanStr(legParsed.sheetUrl, 300, "");
+          }
+        }
+      } catch (e) {}
+
+      const raw = localStorage.getItem(C.META_STORAGE_KEY) || localStorage.getItem("trip_planner_meta_v1");
+      if (!raw || raw.length > 100000) {
+        if (legacySheetUrl) def.sheetUrl = legacySheetUrl;
+        return def;
+      }
       const p = C.safeJsonParse(raw);
       if (!C.isPlainObject(p)) return def;
       const cities = [];
@@ -506,26 +526,27 @@ function doPost(e) {
           if (!C.isPlainObject(c)) continue;
           const cid = C.cleanStr(c.id || c.city_id, 32, "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
           const name = C.cleanStr(c.name || c.city_name, 36, "");
-          if (!cid || !name) continue;
+          if (!cid || !name || cid === "showcase") continue;
+          const dm = sanitizeDayMeta(c.dayMeta);
           cities.push({
             id: cid, name, module: name,
-            dates: C.cleanStr(c.dates, 28, "Flexible") || "Flexible",
-            startDate: C.cleanStr(c.startDate || c.start_date, 16, ""),
-            endDate: C.cleanStr(c.endDate || c.end_date, 16, ""),
-            subtitle: C.cleanStr(c.subtitle, 48, "4 Travelers") || "4 Travelers",
-            dayMeta: sanitizeDayMeta(c.dayMeta)
+            dates: C.cleanStr(c.dates, 28, cid === "nainital" ? "Jan 4–7" : "Flexible") || "Flexible",
+            startDate: C.cleanStr(c.startDate || c.start_date, 16, cid === "nainital" ? "2027-01-04" : ""),
+            endDate: C.cleanStr(c.endDate || c.end_date, 16, cid === "nainital" ? "2027-01-07" : ""),
+            subtitle: C.cleanStr(c.subtitle, 48, cid === "nainital" ? "4 Cousins · Dehradun Loop" : "4 Cousins") || "4 Cousins",
+            dayMeta: Object.keys(dm).length ? dm : (cid === "nainital" ? baseNaini.dayMeta : {})
           });
         }
       }
-      if (!cities.length) cities.push({ ...C.SHOWCASE_CITY });
-      const activeId = C.cleanStr(p.activeCityId, 32, cities[0].id).toLowerCase();
+      if (!cities.some((c) => c.id === "nainital")) cities.unshift({ ...baseNaini });
+      const activeId = C.cleanStr(p.activeCityId, 32, "nainital").toLowerCase();
       return {
-        activeCityId: cities.some((c) => c.id === activeId) ? activeId : cities[0].id,
+        activeCityId: cities.some((c) => c.id === activeId) ? activeId : "nainital",
         cities,
         brandPreset: C.THEME_PRESETS.includes(p.brandPreset) ? p.brandPreset : "alpine",
-        portalTitle: C.cleanStr(p.portalTitle, 32, "Trip Vault") || "Trip Vault",
+        portalTitle: C.cleanStr(p.portalTitle, 32, "Trip Planner") || "Trip Planner",
         accessPin: C.cleanStr(p.accessPin, 32, ""),
-        sheetUrl: C.isValidAppsScriptUrl(p.sheetUrl) ? C.cleanStr(p.sheetUrl, 300, "") : ""
+        sheetUrl: C.isValidAppsScriptUrl(p.sheetUrl) ? C.cleanStr(p.sheetUrl, 300, "") : legacySheetUrl
       };
     } catch (e) {
       return def;
@@ -543,23 +564,37 @@ function doPost(e) {
   }
 
   function getActiveCity() {
-    return portalMeta.cities.find((c) => c.id === portalMeta.activeCityId) || portalMeta.cities[0] || C.SHOWCASE_CITY;
+    return portalMeta.cities.find((c) => c.id === portalMeta.activeCityId) || portalMeta.cities[0] || (D0 && D0.BUILTIN_CITY_NAINITAL);
   }
 
   function isShowcaseMode() {
-    return !hasRemoteBackend() && getActiveCity().id === "showcase";
+    return false;
   }
 
   function createDefaultState(cityObj = getActiveCity()) {
-    if (cityObj && cityObj.id === "showcase") {
-      return JSON.parse(JSON.stringify(C.SHOWCASE_DEFAULT_STATE));
+    const isNaini = !cityObj || cityObj.id === "nainital";
+    if (isNaini && D0 && D0.NAINITAL_DEFAULTS) {
+      const cloned = JSON.parse(JSON.stringify(D0.NAINITAL_DEFAULTS));
+      return {
+        updatedAt: 0,
+        cousins: cloned.cousins.slice(),
+        activeCousinIdx: 0,
+        day3Mode: cloned.day3Mode || "clear",
+        quickCalls: JSON.parse(JSON.stringify(D0.QUICK_CALLS || [])),
+        customPlaces: [],
+        days: cloned.days,
+        votes: {},
+        notes: cloned.notes,
+        budget: cloned.budget,
+        packing: cloned.packing
+      };
     }
     const dayKeys = Object.keys((cityObj && cityObj.dayMeta) || {});
     const days = {};
     (dayKeys.length ? dayKeys : ["1", "2", "3", "4"]).forEach((dk) => { days[dk] = []; });
     return {
       updatedAt: 0,
-      cousins: ["Traveler 1", "Traveler 2", "Traveler 3", "Traveler 4"],
+      cousins: ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
       activeCousinIdx: 0,
       day3Mode: "clear",
       quickCalls: [],
@@ -567,7 +602,7 @@ function doPost(e) {
       days,
       votes: {},
       notes: [
-        { id: "n_init_1", author: "Planner", tag: "Idea", scope: "All Days", text: `Ready to plan ${cityObj.name}! Tap + Add Spot to auto-fill places & cafes with AI.`, resolved: false, likes: [], ts: "Now" }
+        { id: "n_init_1", author: "Trip Guide", tag: "Idea", scope: "All Days", text: `Ready to plan ${cityObj.name}! Tap + Add Spot to auto-fill places & cafes with AI.`, resolved: false, likes: [], ts: "Now" }
       ],
       budget: [
         { id: "b1", category: "Stays & Check-Ins", total: 0, paidBy: "", settled: false, note: "Group accommodation" },
@@ -762,15 +797,22 @@ function doPost(e) {
       const hit = state.customPlaces.find((p) => p.id === id);
       if (hit) return hit;
     }
-    if (isShowcaseMode()) {
-      const demo = C.SHOWCASE_PLACES.find((p) => p.id === id);
-      if (demo) return demo;
+    if (getActiveCity().id === "nainital" && D0 && D0.PLACE_MAP && Object.prototype.hasOwnProperty.call(D0.PLACE_MAP, id)) {
+      return D0.PLACE_MAP[id];
     }
     return null;
   }
 
   function getAllWikiPlaces() {
-    return Array.isArray(state.customPlaces) ? state.customPlaces : [];
+    const custom = Array.isArray(state.customPlaces) ? state.customPlaces : [];
+    if (getActiveCity().id !== "nainital" || !D0 || !Array.isArray(D0.WIKI_PLACES)) {
+      return custom;
+    }
+    const seen = new Set(custom.map((p) => p.id));
+    const logIds = new Set((D0.LOGISTICS_STOPS || []).map((l) => l.id));
+    const rest = D0.WIKI_PLACES.filter((p) => !seen.has(p.id));
+    const filteredCustom = custom.filter((p) => !logIds.has(p.id));
+    return [...filteredCustom, ...rest];
   }
 
   function getCityDayNumbers(cityObj = getActiveCity(), stateObj = state) {
@@ -1087,19 +1129,19 @@ function doPost(e) {
   }
 
   function lockPrivateVault() {
-    if (!confirm("Lock Private Vault & clear cached Sheet URL, PIN, and private trip data from this browser?")) return;
-    const keysToWipe = [C.META_STORAGE_KEY, C.LEGACY_NAINITAL_KEY];
+    if (!confirm("Clear saved Sheet URL, Access PIN & reset local cache to clean Nainital defaults?")) return;
+    const keysToWipe = [C.META_STORAGE_KEY, "trip_planner_meta_v1", C.LEGACY_NAINITAL_KEY];
     portalMeta.cities.forEach((c) => keysToWipe.push(getCityStorageKey(c.id)));
     keysToWipe.forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
     portalMeta = loadPortalMeta();
-    state = createDefaultState(C.SHOWCASE_CITY);
+    state = createDefaultState(portalMeta.cities[0]);
     runtime.lastDbCounts = null;
     runtime.lastDbQueryResult = null;
     window.TripApp.uiState.activeDay = 1;
     window.TripApp.ui.applyThemeMeta();
     window.TripApp.ui.renderAll();
-    window.TripApp.ui.setSyncBadge("offline", "Public Preview");
-    window.TripApp.ui.showToast("Vault locked — cleared private cache");
+    window.TripApp.ui.setSyncBadge("offline", "Offline Ready");
+    window.TripApp.ui.showToast("Cleared private cache — clean defaults loaded");
   }
 
   async function detectLocalBridge() {

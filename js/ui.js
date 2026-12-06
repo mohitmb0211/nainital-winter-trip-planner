@@ -257,17 +257,17 @@
   }
 
   function renderVaultBanner() {
-    if (D.hasRemoteBackend()) return "";
+    if (D.getActiveCity().id !== "nainital") return "";
     return `
-      <div class="p-3.5 rounded-2xl brand-soft border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div class="p-3 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 flex items-center justify-between gap-2.5">
         <div class="flex items-start gap-2.5 min-w-0">
-          <span class="mt-0.5 brand-text shrink-0">${C.icon("lock", 16)}</span>
+          <span class="mt-0.5 text-[#D97706] dark:text-amber-400 shrink-0">${C.icon("alert", 16)}</span>
           <div class="text-xs leading-snug">
-            <span class="font-extrabold">Visual Showcase Mode (Private Data Secured):</span>
-            <span class="text-slate-600 dark:text-slate-300">No private itinerary, notes, budgets, or Sheet IDs are exposed publicly. Connect your Private Sheet PIN or run the local server.</span>
+            <span class="font-bold text-amber-900 dark:text-amber-200">Action Needed by Dec 27 (Free Stargazing):</span>
+            <span class="text-amber-800 dark:text-amber-300">ARIES Observatory requires online registration at <span class="font-mono underline">aries.res.in</span> ≥7 days before Tue Jan 5.</span>
           </div>
         </div>
-        <button type="button" data-action="switch-tab" data-tab="sync" class="px-3 py-1.5 rounded-xl brand-bg text-white text-[11px] font-bold shrink-0">Unlock Vault</button>
+        <button type="button" data-action="open-detail" data-id="aries_observatory" class="px-2.5 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-bold shrink-0">Details</button>
       </div>
     `;
   }
@@ -603,7 +603,6 @@
     const city = D.getActiveCity();
     el.innerHTML = `
       <div class="space-y-3">
-        ${renderVaultBanner()}
         <div class="flex items-center justify-between gap-2">
           <div>
             <h2 class="text-base sm:text-lg font-extrabold">${C.esc(city.name)} Explore</h2>
@@ -1133,7 +1132,7 @@
         <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-3">
           <div class="flex items-center justify-between gap-2">
             <span class="text-sm font-extrabold">1. Connect Private DB Engine</span>
-            <span class="px-2 py-0.5 rounded-full brand-soft brand-text text-[10px] font-bold">${D.runtime.localBridge ? "Local Server Active" : (C.isValidAppsScriptUrl(meta.sheetUrl) ? "Apps Script Connected" : "Locked / Preview")}</span>
+            <span class="px-2 py-0.5 rounded-full brand-soft brand-text text-[10px] font-bold">${D.runtime.localBridge ? "Local Server Active" : (C.isValidAppsScriptUrl(meta.sheetUrl) ? "Apps Script Connected" : "Offline Ready")}</span>
           </div>
           <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             Zero private Sheet URLs, API keys, or personal trip details live in public code. Connect via your private Apps Script <span class="font-mono">/exec</span> + Group PIN below (stored only in your browser), OR run <span class="font-mono">node server.mjs</span> locally to auto-load your Sheet DB + <span class="font-mono">body-routine-engine</span> Gemini key.
@@ -1204,7 +1203,7 @@
     if (!raw) {
       meta.sheetUrl = "";
       D.savePortalMeta();
-      setSyncBadge("offline", "Public Preview");
+      setSyncBadge("offline", "Offline Ready");
       showToast("Cleared Sheet URL");
       return;
     }
@@ -1257,9 +1256,12 @@
   }
 
   function openQuickCallsModal() {
-    const secs = D.getState().quickCalls || [];
+    const city = D.getActiveCity();
+    const D0 = window.TripApp.data;
+    const raw = D.getState().quickCalls || [];
+    const secs = raw.length ? raw : (city.id === "nainital" && D0 ? D0.QUICK_CALLS : []);
     document.getElementById("callsModalBody").innerHTML = secs.length === 0
-      ? `<div class="p-6 text-center text-xs text-slate-400">No contacts loaded yet. Unlock Private Sheet DB (_Cities.quick_calls_json) to view trip contacts.</div>`
+      ? `<div class="p-6 text-center text-xs text-slate-400">No contacts saved for ${C.esc(city.name)} yet.</div>`
       : secs.map((sec) => `
         <div class="space-y-2">
           <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">${C.esc(sec.group)}</div>

@@ -249,8 +249,11 @@
   function renderArtwork(place, cls = "w-full aspect-[16/10]", badgeOverlay = false, showCredit = false) {
     const scene = getSceneType(place);
     const svg = buildEditorialSvg(scene);
-    const photoUrl = sanitizePhotoUrl(place && (place.photo_url || place.photoUrl));
-    const ctxText = cleanStr((place && place.extra && place.extra.photo_ctx) || (place && place.zone) || "", 60, "");
+    const D0 = window.TripApp.data;
+    const rawPhoto = (place && (place.photo_url || place.photoUrl)) || (place && D0 ? D0.getWikimediaUrl(place.id) : "");
+    const photoUrl = sanitizePhotoUrl(rawPhoto);
+    const fallbackCtx = place && D0 ? D0.getPhotoCtx(place.id) : "";
+    const ctxText = cleanStr((place && place.extra && place.extra.photo_ctx) || fallbackCtx || (place && place.zone) || "", 60, "");
 
     const overlay = badgeOverlay && place ? `
       <div class="pointer-events-none absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-2">
