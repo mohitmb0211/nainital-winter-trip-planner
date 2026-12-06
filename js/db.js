@@ -780,10 +780,15 @@ function doPost(e) {
   function loadCityState(cityObj) {
     const def = createDefaultState(cityObj);
     try {
-      const raw = localStorage.getItem(getCityStorageKey(cityObj.id));
-      if (raw && raw.length <= C.MAX_STATE_HASH_LEN * 3) {
-        const parsed = C.safeJsonParse(raw);
-        if (C.isPlainObject(parsed) && parsed.days) return sanitizeState(parsed, def);
+      const keys = cityObj.id === "nainital"
+        ? [getCityStorageKey(cityObj.id), "nainital_2027_master_v1"]
+        : [getCityStorageKey(cityObj.id)];
+      for (const k of keys) {
+        const raw = localStorage.getItem(k);
+        if (raw && raw.length <= C.MAX_STATE_HASH_LEN * 3) {
+          const parsed = C.safeJsonParse(raw);
+          if (C.isPlainObject(parsed) && parsed.days) return sanitizeState(parsed, def);
+        }
       }
     } catch (e) {}
     return def;

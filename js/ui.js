@@ -66,7 +66,7 @@
   }
 
   function initTheme() {
-    const saved = localStorage.getItem(C.THEME_KEY);
+    const saved = localStorage.getItem(C.THEME_KEY) || localStorage.getItem("nainital_2027_theme");
     if (saved === "dark") document.documentElement.classList.add("dark");
     applyThemeMeta();
   }
