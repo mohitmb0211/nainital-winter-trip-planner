@@ -1,0 +1,1304 @@
+/* ==========================================================================
+   js/ui.js — Instagram / Gen-Z Feed UI, Modals, Vault View & Multi-DB Explorer
+   ========================================================================== */
+(() => {
+  "use strict";
+
+  const C = window.TripApp.cfg;
+  const D = window.TripApp.db;
+
+  const uiState = {
+    activeTab: "plan",
+    activeDay: 1,
+    expandedUid: null,
+    wikiCat: "All",
+    wikiQuery: "",
+    noteFilter: "All",
+    swapContext: null,
+    swapCat: "All"
+  };
+  window.TripApp.uiState = uiState;
+
+  let toastTimer = null;
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+  }
+
+  function copyText(text, msg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast(msg)).catch(() => fallbackCopy(text, msg));
+    } else {
+      fallbackCopy(text, msg);
+    }
+  }
+
+  function fallbackCopy(text, msg) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+    showToast(msg);
+  }
+
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add("hidden");
+  }
+
+  function setSyncBadge(mode, label) {
+    const dot = document.getElementById("syncDot");
+    const lbl = document.getElementById("syncLabel");
+    if (!dot || !lbl) return;
+    lbl.textContent = label;
+    dot.className = "w-2 h-2 rounded-full " + (
+      mode === "live" ? "bg-emerald-500" :
+      mode === "syncing" ? "bg-amber-400 animate-pulse" :
+      mode === "error" ? "bg-rose-500" : "bg-teal-500"
+    );
+  }
+
+  function initTheme() {
+    const saved = localStorage.getItem(C.THEME_KEY);
+    if (saved === "dark") document.documentElement.classList.add("dark");
+    applyThemeMeta();
+  }
+
+  function toggleDarkMode() {
+    const isDark = document.documentElement.classList.toggle("dark");
+    localStorage.setItem(C.THEME_KEY, isDark ? "dark" : "light");
+  }
+
+  function applyThemeMeta() {
+    const meta = D.getMeta();
+    const st = D.getState();
+    const preset = C.THEME_PRESETS.includes(meta.brandPreset) ? meta.brandPreset : "alpine";
+    document.documentElement.dataset.brand = preset;
+    const city = D.getActiveCity();
+    const titleEl = document.getElementById("portalHeaderTitle");
+    const dateEl = document.getElementById("cityDateBadge");
+    const subEl = document.getElementById("citySubtitleText");
+    if (titleEl) titleEl.textContent = meta.portalTitle || "Trip Vault";
+    if (dateEl) dateEl.textContent = city.dates || "Flexible";
+    if (subEl) subEl.textContent = `${city.name} · ${st.cousins.length} Travelers`;
+    renderCityStoriesBar();
+  }
+
+  function renderCityStoriesBar() {
+    const bar = document.getElementById("cityStoriesBar");
+    if (!bar) return;
+    const meta = D.getMeta();
+    bar.innerHTML = meta.cities.map((c) => {
+      const act = c.id === meta.activeCityId;
+      return `
+        <button type="button" data-action="switch-city" data-city="${C.esc(c.id)}" class="shrink-0 flex flex-col items-center gap-1 group min-w-[60px]">
+          <span class="${act ? "story-ring" : "p-0.5 rounded-full bg-slate-200 dark:bg-slate-800 group-hover:bg-teal-400/60"} transition">
+            <span class="w-11 h-11 rounded-full border-2 border-white dark:border-[#0B1120] brand-gradient text-white text-sm font-extrabold flex items-center justify-center shadow-xs">
+              ${C.esc(c.name.charAt(0).toUpperCase())}
+            </span>
+          </span>
+          <span class="text-[11px] font-bold truncate max-w-[68px] ${act ? "brand-text" : "text-slate-600 dark:text-slate-300"}">${C.esc(c.name)}</span>
+        </button>
+      `;
+    }).join("") + `
+      <button type="button" data-action="open-add-city" class="shrink-0 flex flex-col items-center gap-1 min-w-[60px] group">
+        <span class="p-0.5 rounded-full border-2 border-dashed border-slate-300 dark:border-slate-600 group-hover:border-teal-500 transition">
+          <span class="w-11 h-11 rounded-full bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 flex items-center justify-center">
+            ${C.icon("plus", 18)}
+          </span>
+        </span>
+        <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">New Trip</span>
+      </button>
+    `;
+  }
+
+  function getActiveCousin() {
+    const st = D.getState();
+    return st.cousins[st.activeCousinIdx] || st.cousins[0] || "Traveler 1";
+  }
+
+  function renderCousinSwitcher() {
+    const st = D.getState();
+    const active = getActiveCousin();
+    const nameEl = document.getElementById("activeCousinName");
+    const avEl = document.getElementById("activeCousinAvatar");
+    const list = document.getElementById("cousinMenuList");
+    if (nameEl) nameEl.textContent = active;
+    if (avEl) avEl.textContent = active.charAt(0).toUpperCase();
+    if (!list) return;
+    list.innerHTML = st.cousins.map((name, idx) => `
+      <button type="button" data-action="select-cousin" data-idx="${idx}" class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold ${idx === st.activeCousinIdx ? "brand-soft brand-text" : "hover:bg-slate-100 dark:hover:bg-slate-800"}">
+        <span class="flex items-center gap-2">
+          <span class="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-[10px] font-mono flex items-center justify-center">${C.esc(name.charAt(0).toUpperCase())}</span>
+          <span>${C.esc(name)}</span>
+        </span>
+        ${idx === st.activeCousinIdx ? C.icon("check", 14, "brand-text") : ""}
+      </button>
+    `).join("");
+  }
+
+  function toggleCousinMenu() {
+    const menu = document.getElementById("cousinMenu");
+    if (menu) menu.classList.toggle("hidden");
+  }
+
+  function selectCousin(idx) {
+    const st = D.getState();
+    st.activeCousinIdx = C.cleanInt(idx, 0, 3, 0);
+    D.saveState(true);
+    closeModal("cousinMenu");
+    renderAll();
+    showToast(`Profile: ${getActiveCousin()}`);
+  }
+
+  function renameActiveCousin() {
+    const st = D.getState();
+    const cur = getActiveCousin();
+    const next = prompt("Enter profile name:", cur);
+    const cleaned = C.cleanStr(next, 18, "");
+    if (cleaned && cleaned !== cur) {
+      st.cousins[st.activeCousinIdx] = cleaned;
+      Object.values(st.votes || {}).forEach((v) => {
+        if (Array.isArray(v.up)) v.up = v.up.map((x) => (x === cur ? cleaned : x));
+        if (Array.isArray(v.down)) v.down = v.down.map((x) => (x === cur ? cleaned : x));
+      });
+      (st.notes || []).forEach((n) => {
+        if (n.author === cur) n.author = cleaned;
+        if (Array.isArray(n.likes)) n.likes = n.likes.map((x) => (x === cur ? cleaned : x));
+      });
+      (st.budget || []).forEach((b) => {
+        if (b.paidBy === cur) b.paidBy = cleaned;
+      });
+      D.saveState();
+      applyThemeMeta();
+      renderAll();
+    }
+    closeModal("cousinMenu");
+  }
+
+  function getNavItems() {
+    const count = D.getAllWikiPlaces().length;
+    return [
+      { id: "plan", label: "Feed", ic: "calendar" },
+      { id: "wiki", label: `Explore (${count})`, ic: "compass" },
+      { id: "notes", label: "Notes", ic: "message" },
+      { id: "budget", label: "Split", ic: "wallet" },
+      { id: "sync", label: "Vault", ic: "lock" }
+    ];
+  }
+
+  function renderNavs() {
+    const st = D.getState();
+    const items = getNavItems();
+    const unresolved = (st.notes || []).filter((n) => !n.resolved).length;
+    const desk = document.getElementById("desktopNav");
+    const mob = document.getElementById("mobileNav");
+    if (desk) {
+      desk.innerHTML = items.map((item) => {
+        const active = uiState.activeTab === item.id;
+        const badge = item.id === "notes" && unresolved > 0 ? `<span class="ml-1 px-1.5 rounded-full text-[10px] font-mono bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">${unresolved}</span>` : "";
+        return `<button type="button" data-action="switch-tab" data-tab="${item.id}" class="px-3.5 h-8 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${active ? "brand-bg text-white shadow-sm" : "text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"}">
+          ${C.icon(item.ic, 14)}<span>${item.label}</span>${badge}
+        </button>`;
+      }).join("");
+    }
+    if (mob) {
+      mob.innerHTML = items.map((item) => {
+        const active = uiState.activeTab === item.id;
+        return `<button type="button" data-action="switch-tab" data-tab="${item.id}" class="flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${active ? "brand-text" : "text-slate-500 dark:text-slate-400"}">
+          <div class="w-10 h-7 rounded-full flex items-center justify-center ${active ? "brand-soft" : ""}">
+            ${C.icon(item.ic, 18)}
+          </div>
+          <span>${item.id === "wiki" ? "Explore" : item.label}</span>
+        </button>`;
+      }).join("");
+    }
+  }
+
+  function switchTab(tabId) {
+    const items = getNavItems();
+    if (!items.some((n) => n.id === tabId)) return;
+    uiState.activeTab = tabId;
+    items.forEach((n) => {
+      const sec = document.getElementById("tab-" + n.id);
+      if (sec) sec.classList.toggle("hidden", n.id !== tabId);
+    });
+    renderNavs();
+    renderActiveTab();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function formatStatusLabel(status) {
+    switch (status) {
+      case "Verified": return "Open";
+      case "Conflict Flagged": return "Rule Note";
+      case "Closed Alert": return "Closed (Skip)";
+      case "Verify by Phone": return "Call Ahead";
+      case "Book by Dec 27": return "Advance Book";
+      default: return status || "Open";
+    }
+  }
+
+  function getClosureConflict(place, dayNum) {
+    if (!place) return null;
+    if (place.closedDay === "Closed") return "Permanently Closed";
+    const meta = D.getDayMeta(dayNum);
+    if (place.closedDay && place.closedDay !== "None" && place.closedDay === meta.dow) {
+      return `Closed ${meta.dow}`;
+    }
+    return null;
+  }
+
+  function renderVaultBanner() {
+    if (D.hasRemoteBackend()) return "";
+    return `
+      <div class="p-3.5 rounded-2xl brand-soft border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div class="flex items-start gap-2.5 min-w-0">
+          <span class="mt-0.5 brand-text shrink-0">${C.icon("lock", 16)}</span>
+          <div class="text-xs leading-snug">
+            <span class="font-extrabold">Visual Showcase Mode (Private Data Secured):</span>
+            <span class="text-slate-600 dark:text-slate-300">No private itinerary, notes, budgets, or Sheet IDs are exposed publicly. Connect your Private Sheet PIN or run the local server.</span>
+          </div>
+        </div>
+        <button type="button" data-action="switch-tab" data-tab="sync" class="px-3 py-1.5 rounded-xl brand-bg text-white text-[11px] font-bold shrink-0">Unlock Vault</button>
+      </div>
+    `;
+  }
+
+  // Instagram-Feed Plan Tab
+  function renderPlanTab() {
+    const el = document.getElementById("tab-plan");
+    if (!el) return;
+    const st = D.getState();
+    const city = D.getActiveCity();
+    const dayNums = D.getCityDayNumbers(city, st);
+    if (!dayNums.includes(uiState.activeDay)) uiState.activeDay = dayNums[0] || 1;
+    const dayKey = D.getActiveDayKey(uiState.activeDay);
+    const stops = st.days[dayKey] || [];
+    const meta = D.getDayMeta(uiState.activeDay, city);
+    const cousin = getActiveCousin();
+    const hasAltMode = uiState.activeDay === 3 && (st.days["3_clear"] || st.days["3_snow"]);
+
+    const totalMins = stops.reduce((acc, s) => acc + (Number(s.dur) || 0), 0);
+    const totalCost = stops.reduce((acc, s) => acc + (Number(s.cost) || 0), 0);
+    const conflicts = stops.map((s) => getClosureConflict(D.getPlaceById(s.placeId), uiState.activeDay)).filter(Boolean);
+
+    el.innerHTML = `
+      ${renderVaultBanner()}
+
+      <!-- Scrollable Arbitrary Day Selector (+ Add Day) -->
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        ${dayNums.map((d) => {
+          const m = D.getDayMeta(d, city);
+          const isAct = uiState.activeDay === d;
+          return `<button type="button" data-action="select-day" data-day="${d}" class="shrink-0 px-3.5 py-2 rounded-2xl border text-left transition ${isAct ? "brand-gradient text-white border-transparent shadow-md" : "bg-white dark:bg-[#111827] border-slate-200/90 dark:border-slate-800 hover:border-teal-400"}">
+            <div class="text-[10px] font-mono uppercase ${isAct ? "text-teal-100" : "text-slate-400"}">${C.esc(m.label)}</div>
+            <div class="text-xs font-extrabold whitespace-nowrap">${C.esc(m.date)}</div>
+          </button>`;
+        }).join("")}
+        ${!D.isShowcaseMode() ? `
+          <button type="button" data-action="add-day" class="shrink-0 px-3.5 py-2 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-500 dark:text-slate-300 hover:border-teal-500 flex items-center gap-1 transition">
+            ${C.icon("plus", 14)}<span>Day</span>
+          </button>
+        ` : ""}
+      </div>
+
+      <!-- Day Summary Header Card -->
+      <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 ig-card space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h2 class="text-base sm:text-lg font-extrabold tracking-tight truncate">${C.esc(meta.title)}</h2>
+              ${!D.isShowcaseMode() ? `<button type="button" data-action="open-edit-day" data-day="${uiState.activeDay}" title="Edit Day Date & Title" class="text-slate-400 hover:text-teal-500">${C.icon("edit", 14)}</button>` : ""}
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">${C.esc(meta.subtitle)}</p>
+          </div>
+          ${hasAltMode ? `
+            <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+              <button type="button" data-action="set-day3-mode" data-mode="clear" class="px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 ${st.day3Mode === "clear" ? "bg-white dark:bg-slate-900 brand-text shadow-xs" : "text-slate-500"}">
+                ${C.icon("sun", 13)}<span>Clear</span>
+              </button>
+              <button type="button" data-action="set-day3-mode" data-mode="snow" class="px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 ${st.day3Mode === "snow" ? "bg-white dark:bg-slate-900 text-sky-500 shadow-xs" : "text-slate-500"}">
+                ${C.icon("snow", 13)}<span>Backup</span>
+              </button>
+            </div>
+          ` : ""}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+          <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 font-mono font-semibold text-slate-700 dark:text-slate-200">
+            ${stops.length} posts · ${(totalMins / 60).toFixed(1)}h
+          </span>
+          <span class="px-2.5 py-1 rounded-full brand-soft font-mono font-semibold brand-text">
+            ~₹${totalCost}/pp · ₹${totalCost * st.cousins.length} group
+          </span>
+          ${conflicts.length === 0
+            ? `<span class="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-1">${C.icon("check", 12)} 0 Closures</span>`
+            : `<span class="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/70 text-[#E11D48] dark:text-rose-300 font-bold flex items-center gap-1">${C.icon("alert", 12)} ${conflicts.length} Alert</span>`
+          }
+        </div>
+      </div>
+
+      <!-- Instagram Feed Cards -->
+      <div class="space-y-4">
+        ${stops.length === 0 ? `
+          <div class="p-6 text-center rounded-2xl bg-white dark:bg-[#111827] border border-dashed border-slate-300 dark:border-slate-700 ig-card space-y-2.5">
+            <p class="text-sm font-extrabold">No stops in ${C.esc(meta.label)} yet</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Add an Instagram-worthy cafe, scenic spot, or experience — AI auto-fills hours & menu.</p>
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button type="button" data-action="open-add-spot" class="h-10 px-4 rounded-xl brand-gradient text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+                ${C.icon("sparkles", 14)}<span>Add Spot with AI</span>
+              </button>
+              <button type="button" data-action="open-swap" data-day="${C.esc(dayKey)}" data-idx="" class="h-10 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center gap-1.5">
+                ${C.icon("compass", 14)}<span>Pick from Explore</span>
+              </button>
+            </div>
+          </div>
+        ` : ""}
+        ${stops.map((stop, idx) => {
+          const p = D.getPlaceById(stop.placeId) || { id: stop.placeId, name: stop.placeId, cat: "Sightseeing", zone: city.name, notes: "" };
+          const conflict = getClosureConflict(p, uiState.activeDay);
+          const isExp = uiState.expandedUid === stop.uid;
+          const v = (st.votes && st.votes[stop.uid]) || { up: [], down: [] };
+          const upActive = v.up.includes(cousin);
+          const downActive = v.down.includes(cousin);
+          const mapsUrl = p.sourceUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + (p.address || city.name))}`;
+
+          return `
+            <article class="ig-card rounded-2xl bg-white dark:bg-[#111827] border ${conflict ? "border-rose-300 dark:border-rose-800" : "border-slate-200/90 dark:border-slate-800"} overflow-hidden">
+              <!-- IG Post Header -->
+              <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" data-action="open-detail" data-id="${C.esc(p.id)}">
+                  <span class="story-ring shrink-0">
+                    <span class="w-8 h-8 rounded-full border-2 border-white dark:border-[#111827] brand-gradient text-white text-xs font-extrabold flex items-center justify-center">
+                      ${C.esc((p.zone || p.cat || "S").charAt(0).toUpperCase())}
+                    </span>
+                  </span>
+                  <div class="min-w-0">
+                    <h3 class="text-xs sm:text-sm font-extrabold truncate leading-tight">${C.esc(p.name)}</h3>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${C.esc(p.zone)} · ${C.esc(p.cat)} ${p.rating ? `· ★ ${C.esc(p.rating)}` : ""}</p>
+                  </div>
+                </div>
+                <button type="button" data-action="open-swap" data-day="${C.esc(dayKey)}" data-idx="${idx}" class="h-8 px-2.5 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 shrink-0 hover:border-teal-500">
+                  ${C.icon("swap", 13)}<span>Swap</span>
+                </button>
+              </div>
+
+              <!-- Edge-to-Edge IG Photo Canvas + Glassmorphic Overlays -->
+              <div class="relative cursor-pointer" data-action="open-detail" data-id="${C.esc(p.id)}">
+                ${C.renderArtwork(p, "w-full aspect-[16/10]", false, false)}
+                <div class="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                  <span class="px-2.5 py-1 rounded-full bg-slate-950/60 backdrop-blur-sm text-white font-mono text-[11px] font-bold">${C.esc(stop.time)}</span>
+                  ${conflict ? `<span class="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold">${C.esc(conflict)}</span>` : ""}
+                </div>
+                <div class="pointer-events-none absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-950/60 backdrop-blur-sm text-white font-mono text-[11px] font-bold">
+                  ${stop.cost > 0 ? "₹" + stop.cost + "/pp" : "Free"}
+                </div>
+              </div>
+
+              <!-- IG Engagement Action Bar -->
+              <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80">
+                <div class="flex items-center gap-2">
+                  <button type="button" data-action="vote-stop" data-id="${C.esc(stop.uid)}" data-dir="up" class="h-8 px-2.5 rounded-full border text-xs font-bold flex items-center gap-1.5 transition ${upActive ? "bg-rose-500 text-white border-rose-500" : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"}">
+                    ${C.icon("heart", 14)}<span>${v.up.length}</span>
+                  </button>
+                  <button type="button" data-action="vote-stop" data-id="${C.esc(stop.uid)}" data-dir="down" class="h-8 px-2.5 rounded-full border text-xs font-bold flex items-center gap-1 transition ${downActive ? "bg-slate-900 text-white border-slate-900" : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400"}">
+                    ${C.icon("thumbDown", 13)}<span>${v.down.length}</span>
+                  </button>
+                  <a href="${C.esc(mapsUrl)}" target="_blank" rel="noopener noreferrer" title="Open Maps" class="h-8 px-2.5 rounded-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 flex items-center gap-1 text-xs font-bold">
+                    ${C.icon("pin", 13)}<span>Map</span>
+                  </a>
+                </div>
+                <button type="button" data-action="toggle-expand" data-id="${C.esc(stop.uid)}" class="text-xs font-bold brand-text">
+                  ${isExp ? "less" : "more · edit"}
+                </button>
+              </div>
+
+              <!-- IG Caption & Expandable Controls -->
+              <div class="px-3.5 py-2.5 space-y-2 text-xs">
+                <p class="leading-relaxed text-slate-700 dark:text-slate-200">
+                  <span class="font-extrabold mr-1.5">${C.esc(p.zone)}</span>${C.esc(p.famous || stop.tip || p.notes || "Verified stop")}
+                </p>
+                ${isExp ? `
+                  <div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      <div><span class="font-bold text-slate-400 uppercase">Hours:</span> ${C.esc(p.hours || "Daylight")}</div>
+                      <div><span class="font-bold text-slate-400 uppercase">Address:</span> ${C.esc(p.address || p.zone)}</div>
+                    </div>
+                    ${v.up.length ? `<div class="text-[11px] text-rose-500 font-semibold">♥ Liked by ${C.esc(v.up.join(", "))}</div>` : ""}
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" data-action="move-stop" data-day="${C.esc(dayKey)}" data-idx="${idx}" data-dir="-1" ${idx === 0 ? "disabled" : ""} class="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 disabled:opacity-40 font-semibold">Up</button>
+                        <button type="button" data-action="move-stop" data-day="${C.esc(dayKey)}" data-idx="${idx}" data-dir="1" ${idx === stops.length - 1 ? "disabled" : ""} class="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 disabled:opacity-40 font-semibold">Down</button>
+                      </div>
+                      <button type="button" data-action="remove-stop" data-day="${C.esc(dayKey)}" data-idx="${idx}" class="h-8 px-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 font-bold flex items-center gap-1">
+                        ${C.icon("trash", 13)}<span>Remove</span>
+                      </button>
+                    </div>
+                  </div>
+                ` : ""}
+              </div>
+            </article>
+          `;
+        }).join("")}
+      </div>
+
+      <button type="button" data-action="open-swap" data-day="${C.esc(dayKey)}" data-idx="" class="w-full h-12 rounded-2xl border-2 border-dashed border-teal-600/40 dark:border-teal-500/40 brand-text font-extrabold text-sm flex items-center justify-center gap-2 hover:bg-teal-50/60 dark:hover:bg-teal-950/40 transition">
+        ${C.icon("plus", 17)}<span>Add Stop to ${C.esc(meta.label)} (${C.esc(meta.date)})</span>
+      </button>
+    `;
+    C.hydrateAllVisiblePhotos();
+  }
+
+  function selectDay(d) {
+    uiState.activeDay = C.cleanInt(d, 1, 30, 1);
+    uiState.expandedUid = null;
+    renderPlanTab();
+  }
+
+  function setDay3Mode(mode) {
+    const st = D.getState();
+    st.day3Mode = mode === "snow" ? "snow" : "clear";
+    D.saveState();
+    renderPlanTab();
+    showToast(st.day3Mode === "snow" ? "Switched Day 3 to Backup Plan" : "Switched Day 3 to Primary Plan");
+  }
+
+  function toggleStopExpand(uid) {
+    uiState.expandedUid = uiState.expandedUid === uid ? null : uid;
+    renderPlanTab();
+  }
+
+  function voteStop(uid, dir) {
+    if (dir !== "up" && dir !== "down") return;
+    const st = D.getState();
+    const cousin = getActiveCousin();
+    if (!st.votes[uid]) st.votes[uid] = { up: [], down: [] };
+    const v = st.votes[uid];
+    const had = v[dir].includes(cousin);
+    v.up = v.up.filter((x) => x !== cousin);
+    v.down = v.down.filter((x) => x !== cousin);
+    if (!had) v[dir].push(cousin);
+    D.saveState();
+    renderPlanTab();
+  }
+
+  function moveStop(dayKey, idx, delta) {
+    const arr = D.getState().days[dayKey];
+    const target = idx + delta;
+    if (!arr || target < 0 || target >= arr.length) return;
+    [arr[idx], arr[target]] = [arr[target], arr[idx]];
+    D.saveState();
+    renderPlanTab();
+  }
+
+  function removeStop(dayKey, idx) {
+    const st = D.getState();
+    if (!st.days[dayKey] || idx < 0 || idx >= st.days[dayKey].length) return;
+    st.days[dayKey].splice(idx, 1);
+    D.saveState();
+    renderPlanTab();
+    showToast("Stop removed");
+  }
+
+  // Swap Drawer
+  function openSwapModal(dayKey, index) {
+    const st = D.getState();
+    if (!st.days[dayKey]) return;
+    uiState.swapContext = { dayKey, index };
+    uiState.swapCat = "All";
+    const dayNum = Number((dayKey.match(/^(\d{1,2})/) || [1, 1])[1]);
+    const meta = D.getDayMeta(dayNum);
+    const curStop = index !== null ? st.days[dayKey][index] : null;
+    const curPlace = curStop ? D.getPlaceById(curStop.placeId) : null;
+
+    document.getElementById("swapModalTitle").textContent = index !== null ? `Swap "${curPlace ? curPlace.name : "Stop"}"` : `Add Stop to ${meta.label} (${meta.date})`;
+    document.getElementById("swapModalSub").textContent = `Closure-checked for ${meta.date}`;
+    document.getElementById("swapSearchInput").value = "";
+    document.getElementById("swapCatChips").innerHTML = C.SWAP_CATS.map((c) => `
+      <button type="button" data-action="set-swap-cat" data-cat="${c}" data-swapcat="${c}" class="px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition ${c === "All" ? "brand-bg text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}">${c}</button>
+    `).join("");
+    document.getElementById("swapModal").classList.remove("hidden");
+    renderSwapList();
+  }
+
+  function setSwapCat(cat) {
+    if (!C.SWAP_CATS.includes(cat)) return;
+    uiState.swapCat = cat;
+    document.querySelectorAll("[data-swapcat]").forEach((btn) => {
+      const act = btn.dataset.swapcat === cat;
+      btn.className = `px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition ${act ? "brand-bg text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}`;
+    });
+    renderSwapList();
+  }
+
+  function renderSwapList() {
+    if (!uiState.swapContext) return;
+    const st = D.getState();
+    const q = (document.getElementById("swapSearchInput").value || "").toLowerCase().trim();
+    const dayNum = Number((String(uiState.swapContext.dayKey).match(/^(\d{1,2})/) || [1, 1])[1]);
+    const curStop = uiState.swapContext.index !== null ? st.days[uiState.swapContext.dayKey][uiState.swapContext.index] : null;
+    const curCost = curStop ? (Number(curStop.cost) || 0) : 0;
+
+    const matches = D.getAllWikiPlaces().filter((p) => {
+      if (uiState.swapCat !== "All" && p.cat !== uiState.swapCat) return false;
+      if (q && !`${p.name} ${p.zone} ${p.cat} ${p.famous || ""} ${p.notes}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    document.getElementById("swapModalList").innerHTML = matches.length === 0
+      ? `<div class="p-6 text-center text-xs text-slate-400">No spots match yet — tap + Add Spot to AI-fill a cafe or attraction.</div>`
+      : matches.map((p) => {
+        const conflict = getClosureConflict(p, dayNum);
+        const delta = p.cost - curCost;
+        const deltaLabel = curStop ? (delta === 0 ? "Same cost" : delta > 0 ? `+₹${delta}/pp` : `-₹${Math.abs(delta)}/pp`) : (p.cost > 0 ? `₹${p.cost}/pp` : "Free");
+        return `
+          <div class="p-3 rounded-2xl border ${conflict ? "border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/20" : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50"} flex items-center gap-3">
+            ${C.renderArtwork(p, "w-16 h-16 rounded-xl")}
+            <div class="flex-1 min-w-0">
+              <h4 class="text-xs sm:text-sm font-extrabold truncate">${C.esc(p.name)}</h4>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${C.esc(p.zone)} · ${C.esc(p.cat)} · <span class="font-mono font-semibold">${deltaLabel}</span></div>
+              ${conflict ? `<div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950 text-[#E11D48] dark:text-rose-300 text-[10px] font-bold">${C.icon("alert", 11)} ${C.esc(conflict)}</div>` : ""}
+            </div>
+            <button type="button" data-action="apply-swap" data-id="${C.esc(p.id)}" class="h-9 px-3 rounded-xl ${conflict ? "bg-rose-600 text-white" : "brand-bg text-white"} text-xs font-bold shrink-0">
+              ${uiState.swapContext.index !== null ? "Use" : "Add"}
+            </button>
+          </div>
+        `;
+      }).join("");
+    C.hydrateAllVisiblePhotos();
+  }
+
+  function applySwap(placeId) {
+    if (!uiState.swapContext) return;
+    const p = D.getPlaceById(placeId);
+    if (!p) return;
+    const st = D.getState();
+    const { dayKey, index } = uiState.swapContext;
+    if (index !== null && st.days[dayKey][index]) {
+      const old = st.days[dayKey][index];
+      st.days[dayKey][index] = { uid: old.uid, placeId: p.id, time: old.time, dur: old.dur, cost: p.cost, tip: p.notes || p.famous };
+      showToast(`Swapped to ${p.name}`);
+    } else {
+      st.days[dayKey].push({ uid: "stop_" + Date.now(), placeId: p.id, time: "Flexible", dur: 60, cost: p.cost, tip: p.notes || p.famous });
+      showToast(`Added ${p.name}`);
+    }
+    D.saveState();
+    closeModal("swapModal");
+    renderPlanTab();
+  }
+
+  // Instagram Explore Wiki Tab
+  function renderWikiTab() {
+    const el = document.getElementById("tab-wiki");
+    if (!el) return;
+    const places = D.getAllWikiPlaces();
+    const city = D.getActiveCity();
+    el.innerHTML = `
+      <div class="space-y-3">
+        ${renderVaultBanner()}
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold">${C.esc(city.name)} Explore</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">${places.length} spots from Sheet DB (_Places)</p>
+          </div>
+          <button type="button" data-action="open-add-spot" class="h-9 px-3.5 rounded-full brand-gradient text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 shadow-xs">
+            ${C.icon("sparkles", 13)}<span>Add Spot</span>
+          </button>
+        </div>
+
+        <input id="wikiSearchInput" data-input-action="wiki-search" type="text" value="${C.esc(uiState.wikiQuery)}" placeholder="Search cafes, lakes, views, dishes..." class="w-full h-11 px-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:border-[#0F766E]" />
+
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          ${C.WIKI_CATS.map((c) => `
+            <button type="button" data-action="set-wiki-cat" data-cat="${c}" class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition ${uiState.wikiCat === c ? "brand-bg text-white shadow-xs" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}">${c}</button>
+          `).join("")}
+        </div>
+
+        <div id="wikiCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+      </div>
+    `;
+    renderWikiCardsOnly();
+  }
+
+  function renderWikiCardsOnly() {
+    const grid = document.getElementById("wikiCardsGrid");
+    if (!grid) return;
+    const q = uiState.wikiQuery.toLowerCase().trim();
+    const filtered = D.getAllWikiPlaces().filter((p) => {
+      if (uiState.wikiCat === "Closed/Alert") {
+        if (!(p.status.includes("Closed") || p.status.includes("Conflict") || p.status.includes("Verify") || p.status.includes("Book"))) return false;
+      } else if (uiState.wikiCat !== "All" && p.cat !== uiState.wikiCat) {
+        return false;
+      }
+      if (q && !`${p.name} ${p.zone} ${p.cat} ${p.address} ${p.famous || ""} ${p.notes} ${p.phone}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      grid.innerHTML = `<div class="col-span-full p-8 text-center text-sm text-slate-400 space-y-3"><p>No places match yet in ${C.esc(D.getActiveCity().name)}.</p><button type="button" data-action="open-add-spot" class="h-9 px-4 rounded-full brand-gradient text-white text-xs font-bold inline-flex items-center gap-1.5">${C.icon("sparkles", 13)}<span>Add Spot with AI</span></button></div>`;
+      return;
+    }
+
+    grid.innerHTML = filtered.map((p) => {
+      const isAlert = p.status.includes("Closed") || p.status.includes("Conflict") || p.status.includes("Book");
+      return `
+        <article class="ig-card rounded-2xl bg-white dark:bg-[#111827] border ${p.status === "Closed Alert" ? "border-rose-300 dark:border-rose-800" : "border-slate-200/90 dark:border-slate-800"} overflow-hidden flex flex-col justify-between">
+          <div data-action="open-detail" data-id="${C.esc(p.id)}" class="cursor-pointer">
+            ${C.renderArtwork(p, "w-full h-44", true, false)}
+            <div class="p-3.5 space-y-1.5">
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="text-sm font-extrabold leading-snug">${C.esc(p.name)}</h3>
+                <span class="font-mono text-xs font-bold shrink-0 brand-text">${p.cost > 0 ? "₹" + p.cost : "Free"}</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${p.status === "Closed Alert" ? "bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300" : isAlert ? "bg-amber-100 text-[#D97706] dark:bg-amber-950 dark:text-amber-300" : "brand-soft brand-text"}">${C.esc(formatStatusLabel(p.status))}</span>
+                ${p.closedDay && p.closedDay !== "None" && p.closedDay !== "Closed" ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300">Closed ${C.esc(p.closedDay)}</span>` : ""}
+              </div>
+              <p class="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">${C.esc(p.famous || p.notes)}</p>
+            </div>
+          </div>
+          <div class="px-3.5 py-2.5 bg-slate-50/70 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <button type="button" data-action="open-detail" data-id="${C.esc(p.id)}" class="text-xs font-bold text-slate-600 dark:text-slate-300">Details →</button>
+            <button type="button" data-action="quick-add" data-id="${C.esc(p.id)}" class="h-8 px-3 rounded-full brand-bg text-white text-xs font-bold flex items-center gap-1">
+              ${C.icon("bookmark", 12)}<span>Day ${uiState.activeDay}</span>
+            </button>
+          </div>
+        </article>
+      `;
+    }).join("");
+    C.hydrateAllVisiblePhotos();
+  }
+
+  function quickAddToActiveDay(placeId) {
+    const p = D.getPlaceById(placeId);
+    if (!p) return;
+    const st = D.getState();
+    const conflict = getClosureConflict(p, uiState.activeDay);
+    const dk = D.getActiveDayKey(uiState.activeDay);
+    if (!st.days[dk]) st.days[dk] = [];
+    st.days[dk].push({ uid: "wiki_" + Date.now(), placeId: p.id, time: "Flexible", dur: 60, cost: p.cost, tip: p.notes || p.famous });
+    D.saveState();
+    showToast(conflict ? `Added to Day ${uiState.activeDay} (${conflict})` : `Saved ${p.name} to Day ${uiState.activeDay}`);
+  }
+
+  function openDetailModal(placeId) {
+    const p = D.getPlaceById(placeId);
+    if (!p) return;
+    const city = D.getActiveCity();
+    const meta = D.getDayMeta(uiState.activeDay, city);
+    const mapsUrl = p.sourceUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + (p.address || city.name))}`;
+
+    document.getElementById("detailModalBody").innerHTML = `
+      ${C.renderArtwork(p, "w-full aspect-[16/9] rounded-2xl", true, true)}
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold brand-soft brand-text">${C.esc(formatStatusLabel(p.status))}</span>
+          ${p.closedDay && p.closedDay !== "None" ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300">Closed: ${C.esc(p.closedDay)}</span>` : ""}
+        </div>
+        <h2 class="text-lg font-extrabold leading-tight">${C.esc(p.name)}</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400">${C.esc(p.address || p.zone)}</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 text-xs">
+        <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Hours</div>
+          <div class="font-bold mt-0.5">${C.esc(p.hours || "Daylight")}</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Est. Cost / Person</div>
+          <div class="font-mono font-extrabold text-sm brand-text mt-0.5">${p.cost > 0 ? "₹" + p.cost + " / pp" : "Free Entry"}</div>
+        </div>
+      </div>
+      ${p.famous ? `
+        <div class="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50 space-y-1">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#D97706] dark:text-amber-300">Famous Menu & Vibes</div>
+          <p class="text-xs sm:text-sm leading-relaxed text-slate-800 dark:text-slate-100">${C.esc(p.famous)}</p>
+        </div>
+      ` : ""}
+      <div class="p-3.5 rounded-2xl brand-soft border space-y-1">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider brand-text">Field Notes</div>
+        <p class="text-xs sm:text-sm leading-relaxed text-slate-700 dark:text-slate-200">${C.esc(p.notes || "Curated spot.")}</p>
+      </div>
+      <div class="flex flex-wrap gap-2 pt-1">
+        <a href="${C.esc(mapsUrl)}" target="_blank" rel="noopener noreferrer" class="flex-1 h-11 px-4 rounded-xl brand-bg text-white text-xs font-bold flex items-center justify-center gap-1.5">
+          ${C.icon("pin", 15)}<span>Open in Maps</span>${C.icon("external", 13)}
+        </a>
+        ${p.phone ? `<a href="${C.esc(C.sanitizeTel(p.phone))}" class="h-11 px-4 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">${C.icon("phone", 15)}<span>${C.esc(p.phone)}</span></a>` : ""}
+        <button type="button" data-action="quick-add-close-detail" data-id="${C.esc(p.id)}" class="w-full h-11 rounded-xl border border-teal-600 brand-text text-xs font-extrabold flex items-center justify-center gap-1.5">
+          ${C.icon("plus", 15)}<span>Save to ${C.esc(meta.label)} (${C.esc(meta.date)})</span>
+        </button>
+      </div>
+    `;
+    document.getElementById("detailModal").classList.remove("hidden");
+    C.hydrateAllVisiblePhotos();
+  }
+
+  // AI + Manual Spot Modal
+  function openAddSpotModal() {
+    const body = document.getElementById("addSpotModalBody");
+    if (!body) return;
+    const city = D.getActiveCity();
+    const catOptions = ["Cafe", "Food", "Sightseeing", "Trek", "Temple", "Nature", "Heritage", "Walk", "Market", "Experience", "Stay", "Essential"];
+    const closedOptions = ["None", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Closed"];
+
+    body.innerHTML = `
+      <div class="p-3.5 rounded-2xl brand-soft border space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-extrabold brand-text flex items-center gap-1.5">${C.icon("sparkles", 14)}<span>AI Spot Auto-Fill (${C.esc(city.name)})</span></span>
+          <span class="text-[10px] font-mono text-slate-500">${D.runtime.localBridge ? "Local Env Key" : "Apps Script"}</span>
+        </div>
+        <div class="flex gap-2">
+          <input id="aiSpotQuery" type="text" maxlength="280" placeholder="Google Maps link or place name..." class="flex-1 h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+          <button id="aiEnrichBtn" type="button" data-action="ai-enrich-spot" class="h-10 px-3.5 rounded-xl brand-gradient text-white text-xs font-extrabold shrink-0">Auto-Fill</button>
+        </div>
+        <p id="aiEnrichStatus" class="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">Paste a Google Maps URL or place name — Gemini formats hours, cost, menu & alerts cleanly.</p>
+      </div>
+      <form data-submit-action="add-spot" class="space-y-3 text-xs">
+        <input id="spotSourceUrl" type="hidden" value="" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div><label class="text-[10px] font-bold uppercase text-slate-400">Name *</label><input id="spotName" type="text" maxlength="90" required placeholder="e.g. Revolver Espresso" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-400">Category</label><select id="spotCat" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">${catOptions.map((c) => `<option value="${c}">${c}</option>`).join("")}</select></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div><label class="text-[10px] font-bold uppercase text-slate-400">Zone / Neighborhood</label><input id="spotZone" type="text" maxlength="48" placeholder="${C.esc(city.name)}" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-400">Cost / Person (₹)</label><input id="spotCost" type="number" min="0" max="100000" value="0" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div><label class="text-[10px] font-bold uppercase text-slate-400">Hours</label><input id="spotHours" type="text" maxlength="80" placeholder="9:00 AM–10:00 PM" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-400">Closed Day</label><select id="spotClosedDay" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">${closedOptions.map((d) => `<option value="${d}">${d === "None" ? "Open Daily" : d}</option>`).join("")}</select></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div><label class="text-[10px] font-bold uppercase text-slate-400">Phone</label><input id="spotPhone" type="text" maxlength="24" placeholder="Optional" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-400">Address</label><input id="spotAddress" type="text" maxlength="140" placeholder="Landmark" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" /></div>
+        </div>
+        <div><label class="text-[10px] font-bold uppercase text-slate-400">Famous Dishes / Vibe</label><input id="spotFamous" type="text" maxlength="300" placeholder="Must-try coffee, sunset rooftop..." class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" /></div>
+        <div><label class="text-[10px] font-bold uppercase text-slate-400">Notes / Tips</label><textarea id="spotNotes" rows="2" maxlength="360" placeholder="Booking tips, parking, vibe..." class="mt-1 w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"></textarea></div>
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+          <input id="spotAddToDay" type="checkbox" checked class="w-4 h-4 accent-[#0F766E] rounded" />
+          <span>Also add directly to Day ${uiState.activeDay} feed</span>
+        </label>
+        <button type="submit" class="w-full h-11 rounded-xl brand-bg text-white text-xs font-extrabold">Save Spot to ${C.esc(city.name)} & Sheet DB</button>
+      </form>
+    `;
+    document.getElementById("addSpotModal").classList.remove("hidden");
+  }
+
+  async function enrichSpotWithAI() {
+    const qEl = document.getElementById("aiSpotQuery");
+    const stEl = document.getElementById("aiEnrichStatus");
+    const btn = document.getElementById("aiEnrichBtn");
+    const q = C.cleanStr(qEl ? qEl.value : "", 280, "");
+    if (!q) { if (stEl) stEl.textContent = "Enter a Google Maps URL or place name first."; return; }
+    if (btn) { btn.disabled = true; btn.textContent = "Thinking..."; }
+    if (stEl) stEl.textContent = "Fetching live verified details via Gemini...";
+    try {
+      const data = await D.enrichSpotViaBackend(q);
+      if (!C.isPlainObject(data) || data.ok === false || !C.isPlainObject(data.spot)) {
+        const msg = (C.isPlainObject(data) && C.cleanStr(data.error, 140, "")) || "AI enrichment unavailable.";
+        if (stEl) stEl.textContent = msg;
+        showToast(msg);
+        return;
+      }
+      const sp = D.sanitizePlace({ ...data.spot, sourceUrl: /^https:\/\//i.test(q) ? q : (data.spot.sourceUrl || "") });
+      if (!sp) throw new Error("Empty spot");
+      document.getElementById("spotName").value = sp.name;
+      document.getElementById("spotCat").value = sp.cat;
+      document.getElementById("spotZone").value = sp.zone;
+      document.getElementById("spotCost").value = String(sp.cost || 0);
+      document.getElementById("spotHours").value = sp.hours;
+      document.getElementById("spotClosedDay").value = sp.closedDay;
+      document.getElementById("spotPhone").value = sp.phone;
+      document.getElementById("spotAddress").value = sp.address;
+      document.getElementById("spotFamous").value = sp.famous;
+      document.getElementById("spotNotes").value = sp.notes;
+      document.getElementById("spotSourceUrl").value = sp.sourceUrl || "";
+      if (stEl) stEl.textContent = "Auto-filled! Review details and tap Save Spot.";
+      showToast("AI Auto-Filled!");
+    } catch (err) {
+      if (stEl) stEl.textContent = "Could not reach AI bridge — fill manually below.";
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Auto-Fill"; }
+    }
+  }
+
+  function saveCustomSpot(e) {
+    e.preventDefault();
+    const city = D.getActiveCity();
+    const st = D.getState();
+    const spot = D.sanitizePlace({
+      id: "spot_" + Date.now(),
+      name: document.getElementById("spotName").value,
+      cat: document.getElementById("spotCat").value,
+      zone: document.getElementById("spotZone").value || city.name,
+      cost: document.getElementById("spotCost").value,
+      hours: document.getElementById("spotHours").value,
+      closedDay: document.getElementById("spotClosedDay").value,
+      phone: document.getElementById("spotPhone").value,
+      address: document.getElementById("spotAddress").value,
+      famous: document.getElementById("spotFamous").value,
+      notes: document.getElementById("spotNotes").value,
+      sourceUrl: document.getElementById("spotSourceUrl").value,
+      status: "Verified"
+    });
+    if (!spot) { showToast("Enter a spot name"); return; }
+    st.customPlaces = Array.isArray(st.customPlaces) ? st.customPlaces : [];
+    st.customPlaces.unshift(spot);
+    const addDay = document.getElementById("spotAddToDay");
+    if (addDay && addDay.checked) {
+      const dk = D.getActiveDayKey(uiState.activeDay);
+      if (!st.days[dk]) st.days[dk] = [];
+      st.days[dk].push({ uid: "cust_" + Date.now(), placeId: spot.id, time: "Flexible", dur: 60, cost: spot.cost, tip: spot.notes || spot.famous });
+    }
+    D.saveState();
+    closeModal("addSpotModal");
+    renderAll();
+    showToast(`Saved ${spot.name}!`);
+  }
+
+  // Edit Any Day Modal
+  function openEditDayModal(dayNum) {
+    const city = D.getActiveCity();
+    const meta = D.getDayMeta(dayNum, city);
+    document.getElementById("editDayNumInput").value = String(dayNum);
+    document.getElementById("editDayDateInput").value = meta.date;
+    document.getElementById("editDayTitleInput").value = meta.title;
+    document.getElementById("editDaySubInput").value = meta.subtitle || "";
+    document.getElementById("editDayModal").classList.remove("hidden");
+  }
+
+  // Notes Tab
+  function renderNotesTab() {
+    const el = document.getElementById("tab-notes");
+    if (!el) return;
+    const st = D.getState();
+    const city = D.getActiveCity();
+    const cousin = getActiveCousin();
+    const dayNums = D.getCityDayNumbers(city, st);
+    const filtered = (st.notes || []).filter((n) => uiState.noteFilter === "All" || n.tag === uiState.noteFilter);
+
+    el.innerHTML = `
+      <div class="space-y-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-extrabold">${C.esc(city.name)} · Group Room</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Posting as <span class="font-bold brand-text">${C.esc(cousin)}</span> · Partitioned in <span class="font-mono">_Notes (${C.esc(city.id)})</span></p>
+        </div>
+        <form data-submit-action="add-note" class="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-2.5">
+          <div class="grid grid-cols-2 gap-2">
+            <select id="newNoteTag" class="h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold border border-slate-200 dark:border-slate-700">
+              <option value="Idea">Idea</option><option value="Question">Question</option><option value="Alert">Alert</option><option value="Deadline">Deadline</option>
+            </select>
+            <select id="newNoteScope" class="h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold border border-slate-200 dark:border-slate-700">
+              <option value="All Days">All Days</option>
+              ${dayNums.map((d) => { const m = D.getDayMeta(d, city); return `<option value="${C.esc(m.label + " · " + m.date)}">${C.esc(m.label + " · " + m.date)}</option>`; }).join("")}
+            </select>
+          </div>
+          <div class="flex gap-2">
+            <input id="newNoteText" type="text" maxlength="500" required placeholder="Drop a note for the crew..." class="flex-1 h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:border-[#0F766E]" />
+            <button type="submit" class="h-11 px-4 rounded-xl brand-bg text-white text-xs font-extrabold shrink-0">Post</button>
+          </div>
+        </form>
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          ${C.NOTE_TAGS.map((t) => `<button type="button" data-action="set-note-filter" data-filter="${t}" class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 ${uiState.noteFilter === t ? "brand-bg text-white" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}">${t}</button>`).join("")}
+        </div>
+        <div class="space-y-2.5">
+          ${filtered.map((n) => {
+            const liked = (n.likes || []).includes(cousin);
+            const tagStyle = n.tag === "Deadline" ? "bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300" : n.tag === "Alert" ? "bg-amber-100 text-[#D97706] dark:bg-amber-950 dark:text-amber-300" : "brand-soft brand-text";
+            return `
+              <div class="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card ${n.resolved ? "opacity-60" : ""} space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 flex-wrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${tagStyle}">${C.esc(n.tag)}</span><span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">${C.esc(n.scope)}</span></div>
+                  <span class="text-[11px] font-bold text-slate-400">by ${C.esc(n.author)}</span>
+                </div>
+                <p class="text-xs sm:text-sm leading-relaxed ${n.resolved ? "line-through" : ""}">${C.esc(n.text)}</p>
+                <div class="flex items-center justify-between pt-1">
+                  <button type="button" data-action="toggle-note-like" data-id="${C.esc(n.id)}" class="h-8 px-2.5 rounded-full border text-xs font-bold flex items-center gap-1 ${liked ? "bg-rose-500 text-white border-rose-500" : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"}">${C.icon("heart", 12)}<span>${(n.likes || []).length}</span></button>
+                  <button type="button" data-action="toggle-note-resolved" data-id="${C.esc(n.id)}" class="h-8 px-2.5 rounded-full text-xs font-bold ${n.resolved ? "brand-text" : "text-slate-500"}">${n.resolved ? "Reopen" : "Mark Done"}</button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  function addNote(e) {
+    e.preventDefault();
+    const st = D.getState();
+    const input = document.getElementById("newNoteText");
+    const text = C.cleanStr(input ? input.value : "", 500, "");
+    if (!text) return;
+    st.notes.unshift({
+      id: "note_" + Date.now(), author: getActiveCousin(),
+      tag: C.NOTE_TAGS.includes(document.getElementById("newNoteTag").value) ? document.getElementById("newNoteTag").value : "Idea",
+      scope: C.cleanStr(document.getElementById("newNoteScope").value, 40, "All Days"),
+      text, resolved: false, likes: [], ts: "Now"
+    });
+    D.saveState();
+    renderNavs();
+    renderNotesTab();
+    showToast("Note posted");
+  }
+
+  function toggleNoteLike(id) {
+    const n = D.getState().notes.find((x) => x.id === id);
+    if (!n) return;
+    const c = getActiveCousin();
+    n.likes = n.likes || [];
+    n.likes = n.likes.includes(c) ? n.likes.filter((x) => x !== c) : [...n.likes, c];
+    D.saveState();
+    renderNotesTab();
+  }
+
+  function toggleNoteResolved(id) {
+    const n = D.getState().notes.find((x) => x.id === id);
+    if (!n) return;
+    n.resolved = !n.resolved;
+    D.saveState();
+    renderNavs();
+    renderNotesTab();
+  }
+
+  // Budget & Packing Tab
+  function renderBudgetTab() {
+    const el = document.getElementById("tab-budget");
+    if (!el) return;
+    const st = D.getState();
+    const city = D.getActiveCity();
+    const total = (st.budget || []).reduce((a, b) => a + (Number(b.total) || 0), 0);
+    const perHead = Math.round(total / Math.max(1, st.cousins.length));
+    const paidByMap = Object.create(null);
+    st.cousins.forEach((c) => { paidByMap[c] = 0; });
+    (st.budget || []).forEach((b) => { if (b.paidBy && Object.prototype.hasOwnProperty.call(paidByMap, b.paidBy)) paidByMap[b.paidBy] += (Number(b.total) || 0); });
+    const doneCount = (st.packing || []).filter((p) => p.done).length;
+
+    el.innerHTML = `
+      <div class="space-y-4">
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div class="p-3.5 rounded-2xl brand-gradient text-white shadow-sm col-span-2 sm:col-span-1">
+            <div class="text-[10px] font-mono uppercase text-teal-100">${C.esc(city.name)} Total</div>
+            <div class="text-xl font-extrabold font-mono mt-0.5">₹${total.toLocaleString("en-IN")}</div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card"><div class="text-[10px] font-mono uppercase text-slate-400">Per Person</div><div class="text-lg font-extrabold font-mono brand-text mt-0.5">₹${perHead.toLocaleString("en-IN")}</div></div>
+          <div class="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card"><div class="text-[10px] font-mono uppercase text-slate-400">Tasks Done</div><div class="text-lg font-extrabold font-mono text-amber-600 dark:text-amber-400 mt-0.5">${doneCount}/${(st.packing || []).length}</div></div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-2.5">
+          <h3 class="text-sm font-extrabold">Split Ledger (_Budget)</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            ${st.cousins.map((c) => {
+              const net = (paidByMap[c] || 0) - perHead;
+              return `<div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-xs font-extrabold truncate">${C.esc(c)}</div>
+                <div class="text-[10px] text-slate-400 font-mono mt-0.5">Paid ₹${(paidByMap[c] || 0).toLocaleString("en-IN")}</div>
+                <div class="text-xs font-mono font-bold mt-1 ${net >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}">${net >= 0 ? `+₹${net}` : `-₹${Math.abs(net)}`}</div>
+              </div>`;
+            }).join("")}
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          ${(st.budget || []).map((b, idx) => `
+            <div class="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div><div class="text-xs sm:text-sm font-extrabold">${C.esc(b.category)}</div><div class="text-[11px] text-slate-500 dark:text-slate-400">${C.esc(b.note)}</div></div>
+                <button type="button" data-action="toggle-budget-settled" data-idx="${idx}" class="px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${b.settled ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-slate-100 dark:bg-slate-800 text-slate-500"}">${b.settled ? "Settled" : "Pending"}</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <input type="number" min="0" max="10000000" value="${b.total}" data-change-action="budget-amount" data-idx="${idx}" class="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs font-bold" />
+                <select data-change-action="budget-payer" data-idx="${idx}" class="h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+                  <option value="" ${!b.paidBy ? "selected" : ""}>Unassigned</option>
+                  ${st.cousins.map((c) => `<option value="${C.esc(c)}" ${b.paidBy === c ? "selected" : ""}>Paid: ${C.esc(c)}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+          `).join("")}
+          <form data-submit-action="add-expense" class="p-3 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 flex gap-2">
+            <input id="newExpCat" type="text" maxlength="80" required placeholder="Add expense item..." class="flex-1 h-10 px-3 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-xs" />
+            <input id="newExpAmt" type="number" min="0" max="10000000" required placeholder="₹" class="w-24 h-10 px-3 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 font-mono text-xs" />
+            <button type="submit" class="h-10 px-3.5 rounded-xl brand-bg text-white text-xs font-bold shrink-0">Add</button>
+          </form>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-2.5">
+          <h3 class="text-sm font-extrabold">Checklist & Deadlines (_Packing)</h3>
+          <div class="space-y-1.5">
+            ${(st.packing || []).map((item, idx) => `
+              <label class="flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-900 cursor-pointer">
+                <input type="checkbox" ${item.done ? "checked" : ""} data-change-action="toggle-packing" data-idx="${idx}" class="mt-0.5 w-4 h-4 rounded accent-[#0F766E]" />
+                <div class="text-xs leading-snug ${item.done ? "line-through text-slate-400" : ""}">
+                  <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase mr-1 ${item.cat === "Deadline" ? "bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300" : "bg-slate-100 dark:bg-slate-800 text-slate-500"}">${C.esc(item.cat)}</span>${C.esc(item.text)}
+                </div>
+              </label>
+            `).join("")}
+          </div>
+          <form data-submit-action="add-packing" class="flex gap-2 pt-1">
+            <input id="newPackText" type="text" maxlength="160" required placeholder="Add checklist item..." class="flex-1 h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+            <button type="submit" class="h-9 px-3 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold">Add</button>
+          </form>
+        </div>
+      </div>
+    `;
+  }
+
+  function updateBudgetAmount(idx, val) {
+    const b = D.getState().budget[idx];
+    if (!b) return;
+    b.total = C.cleanInt(val, 0, 10000000, 0);
+    D.saveState();
+    renderBudgetTab();
+  }
+
+  function updateBudgetPayer(idx, val) {
+    const st = D.getState();
+    if (!st.budget[idx]) return;
+    st.budget[idx].paidBy = st.cousins.includes(val) ? val : "";
+    D.saveState();
+    renderBudgetTab();
+  }
+
+  function toggleBudgetSettled(idx) {
+    const b = D.getState().budget[idx];
+    if (!b) return;
+    b.settled = !b.settled;
+    D.saveState();
+    renderBudgetTab();
+  }
+
+  function addExpense(e) {
+    e.preventDefault();
+    const st = D.getState();
+    const cat = C.cleanStr(document.getElementById("newExpCat").value, 80, "");
+    const amt = C.cleanInt(document.getElementById("newExpAmt").value, 0, 10000000, 0);
+    if (!cat) return;
+    st.budget.push({ id: "b_" + Date.now(), category: cat, total: amt, paidBy: getActiveCousin(), settled: false, note: "Added by " + getActiveCousin() });
+    D.saveState();
+    renderBudgetTab();
+  }
+
+  function togglePacking(idx) {
+    const p = D.getState().packing[idx];
+    if (!p) return;
+    p.done = !p.done;
+    D.saveState();
+    renderBudgetTab();
+  }
+
+  function addPackingItem(e) {
+    e.preventDefault();
+    const text = C.cleanStr(document.getElementById("newPackText").value, 160, "");
+    if (!text) return;
+    D.getState().packing.push({ id: "p_" + Date.now(), text, cat: "Gear", done: false });
+    D.saveState();
+    renderBudgetTab();
+  }
+
+  // Vault, Sync & Multi-DB Explorer Tab
+  function renderSyncTab() {
+    const el = document.getElementById("tab-sync");
+    if (!el) return;
+    const meta = D.getMeta();
+    const st = D.getState();
+    const city = D.getActiveCity();
+    const counts = D.runtime.lastDbCounts;
+    const countsLine = counts
+      ? `${counts.places || 0} places · ${counts.stops || 0} stops · ${counts.notes || 0} notes · ${counts.budget || 0} budget · ${counts.packing || 0} tasks`
+      : `${D.getAllWikiPlaces().length} places · ${(st.notes || []).length} notes · ${(st.budget || []).length} budget`;
+
+    const presets = [
+      { id: "alpine", label: "Alpine Teal" },
+      { id: "ocean", label: "Ocean Blue" },
+      { id: "sunset", label: "Sunset" },
+      { id: "plum", label: "Plum Violet" }
+    ];
+
+    el.innerHTML = `
+      <div class="space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold">Private Vault & Multi-DB Sync</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Active DB Query: <span class="font-mono font-bold brand-text">WHERE city_id = "${C.esc(city.id)}"</span></p>
+          </div>
+          ${D.hasRemoteBackend() ? `<button type="button" data-action="lock-vault" class="h-8 px-3 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 text-[11px] font-bold flex items-center gap-1 shrink-0">${C.icon("lock", 12)}<span>Lock Vault</span></button>` : ""}
+        </div>
+
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-extrabold">1. Connect Private DB Engine</span>
+            <span class="px-2 py-0.5 rounded-full brand-soft brand-text text-[10px] font-bold">${D.runtime.localBridge ? "Local Server Active" : (C.isValidAppsScriptUrl(meta.sheetUrl) ? "Apps Script Connected" : "Locked / Preview")}</span>
+          </div>
+          <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            Zero private Sheet URLs, API keys, or personal trip details live in public code. Connect via your private Apps Script <span class="font-mono">/exec</span> + Group PIN below (stored only in your browser), OR run <span class="font-mono">node server.mjs</span> locally to auto-load your Sheet DB + <span class="font-mono">body-routine-engine</span> Gemini key.
+          </p>
+          <input id="sheetUrlInput" type="url" value="${C.esc(meta.sheetUrl || "")}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-action="save-sheet-url" class="h-10 rounded-xl brand-bg text-white text-xs font-bold">Connect URL</button>
+            <button type="button" data-action="pull-sheet" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1">${C.icon("refresh", 13)}<span>Pull DB</span></button>
+            <button type="button" data-action="push-sheet" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1">${C.icon("cloud", 13)}<span>Save DB</span></button>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1">${C.icon("lock", 11)}<span>Private Group PIN</span></label>
+              <div class="mt-1 flex gap-1.5">
+                <input id="accessPinInput" type="password" maxlength="32" value="${C.esc(meta.accessPin || "")}" placeholder="ACCESS_PIN" class="flex-1 h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
+                <button type="button" data-action="save-pin" class="h-9 px-3 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold">Unlock</button>
+              </div>
+            </div>
+            <div>
+              <label class="text-[10px] font-bold uppercase text-slate-400">Theme Preset (_Theme)</label>
+              <select id="themePresetSelect" data-change-action="theme-preset" class="mt-1 w-full h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+                ${presets.map((pr) => `<option value="${pr.id}" ${meta.brandPreset === pr.id ? "selected" : ""}>${C.esc(pr.label)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-500">Multi-DB Apps Script (paste into Extensions → Apps Script)</span>
+            <button type="button" data-action="copy-script" class="h-8 px-3 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1 shrink-0">${C.icon("copy", 12)}<span>Copy Script</span></button>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold">2. Multi-DB Query Inspector</h3>
+            <span class="text-[10px] font-mono text-slate-500">${C.esc(countsLine)}</span>
+          </div>
+          <div class="flex gap-2">
+            <select id="dbQueryTable" class="flex-1 h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs font-bold">
+              <option value="_Notes">_Notes (WHERE city_id = "${C.esc(city.id)}")</option>
+              <option value="_Places">_Places (WHERE city_id = "${C.esc(city.id)}")</option>
+              <option value="_Itinerary">_Itinerary (WHERE city_id = "${C.esc(city.id)}")</option>
+              <option value="_Budget">_Budget (WHERE city_id = "${C.esc(city.id)}")</option>
+              <option value="_Packing">_Packing (WHERE city_id = "${C.esc(city.id)}")</option>
+              <option value="_Cities">_Cities (All Cities Registry)</option>
+              <option value="_Schema">_Schema (Column Contracts)</option>
+            </select>
+            <button type="button" data-action="run-db-query" class="h-9 px-3.5 rounded-xl brand-bg text-white text-xs font-bold shrink-0">Query</button>
+          </div>
+          ${D.runtime.lastDbQueryResult ? `<pre class="p-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-mono overflow-x-auto max-h-48">${C.esc(D.runtime.lastDbQueryResult)}</pre>` : ""}
+        </div>
+
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-2.5">
+          <h3 class="text-sm font-extrabold">3. Backup & Snapshot Link</h3>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-action="copy-share-url" class="h-10 rounded-xl brand-soft border brand-text text-xs font-bold flex items-center justify-center gap-1.5">${C.icon("share", 14)}<span>Share Snapshot</span></button>
+            <button type="button" data-action="export-json" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Export JSON</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function saveSheetUrl() {
+    const meta = D.getMeta();
+    const raw = (document.getElementById("sheetUrlInput").value || "").trim();
+    if (!raw) {
+      meta.sheetUrl = "";
+      D.savePortalMeta();
+      setSyncBadge("offline", "Public Preview");
+      showToast("Cleared Sheet URL");
+      return;
+    }
+    if (!C.isValidAppsScriptUrl(raw)) {
+      showToast("Blocked: Only https://script.google.com/macros/s/.../exec allowed");
+      return;
+    }
+    meta.sheetUrl = raw;
+    D.savePortalMeta();
+    D.pullFromRemoteDB(false);
+  }
+
+  function saveAccessPin() {
+    const meta = D.getMeta();
+    const el = document.getElementById("accessPinInput");
+    meta.accessPin = C.cleanStr(el ? el.value : "", 32, "");
+    D.savePortalMeta();
+    showToast(meta.accessPin ? "Unlocked with Group PIN" : "Cleared PIN");
+    if (D.hasRemoteBackend()) D.pullFromRemoteDB(false);
+  }
+
+  function changeThemePreset(preset) {
+    if (!C.THEME_PRESETS.includes(preset)) return;
+    D.getMeta().brandPreset = preset;
+    D.savePortalMeta();
+    applyThemeMeta();
+    renderNavs();
+    renderActiveTab();
+    if (D.hasRemoteBackend() && D.getActiveCity().id !== "showcase") D.pushToRemoteDB(true);
+    showToast(`Theme: ${preset}`);
+  }
+
+  function copyShareUrl() {
+    try {
+      const shareable = { ...D.getState() };
+      const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(shareable))));
+      copyText(location.origin + location.pathname + "#state=" + b64, "Snapshot link copied (no PIN/Sheet URL leaked)!");
+    } catch (e) { showToast("Could not encode link"); }
+  }
+
+  function exportJson() {
+    const safeExport = { city: D.getActiveCity(), state: D.getState() };
+    const blob = new Blob([JSON.stringify(safeExport, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${D.getActiveCity().id}_trip_backup.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function openQuickCallsModal() {
+    const secs = D.getState().quickCalls || [];
+    document.getElementById("callsModalBody").innerHTML = secs.length === 0
+      ? `<div class="p-6 text-center text-xs text-slate-400">No contacts loaded yet. Unlock Private Sheet DB (_Cities.quick_calls_json) to view trip contacts.</div>`
+      : secs.map((sec) => `
+        <div class="space-y-2">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">${C.esc(sec.group)}</div>
+          ${sec.items.map((item) => `
+            <a href="${C.esc(C.sanitizeTel(item.phone))}" class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 hover:border-teal-500 transition">
+              <div class="min-w-0"><div class="text-xs sm:text-sm font-extrabold truncate">${C.esc(item.name)}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${C.esc(item.note)}</div></div>
+              <span class="px-3 py-2 rounded-xl brand-bg text-white font-mono text-xs font-bold shrink-0 flex items-center gap-1.5">${C.icon("phone", 13)}<span>${C.esc(item.phone)}</span></span>
+            </a>
+          `).join("")}
+        </div>
+      `).join("");
+    document.getElementById("callsModal").classList.remove("hidden");
+  }
+
+  function renderActiveTab() {
+    if (uiState.activeTab === "plan") renderPlanTab();
+    else if (uiState.activeTab === "wiki") renderWikiTab();
+    else if (uiState.activeTab === "notes") renderNotesTab();
+    else if (uiState.activeTab === "budget") renderBudgetTab();
+    else if (uiState.activeTab === "sync") renderSyncTab();
+  }
+
+  function renderAll() {
+    renderCousinSwitcher();
+    renderNavs();
+    renderActiveTab();
+  }
+
+  window.TripApp.ui = {
+    showToast, copyText, closeModal, setSyncBadge, initTheme, toggleDarkMode,
+    applyThemeMeta, renderCityStoriesBar, renderCousinSwitcher, toggleCousinMenu,
+    selectCousin, renameActiveCousin, renderNavs, switchTab, renderPlanTab, selectDay,
+    setDay3Mode, toggleStopExpand, voteStop, moveStop, removeStop, openSwapModal,
+    setSwapCat, renderSwapList, applySwap, renderWikiTab, renderWikiCardsOnly,
+    quickAddToActiveDay, openDetailModal, openAddSpotModal, enrichSpotWithAI,
+    saveCustomSpot, openEditDayModal, renderNotesTab, addNote, toggleNoteLike,
+    toggleNoteResolved, renderBudgetTab, updateBudgetAmount, updateBudgetPayer,
+    toggleBudgetSettled, addExpense, togglePacking, addPackingItem, renderSyncTab,
+    saveSheetUrl, saveAccessPin, changeThemePreset, copyShareUrl, exportJson,
+    openQuickCallsModal, renderActiveTab, renderAll
+  };
+})();

@@ -1,0 +1,1152 @@
+/* ==========================================================================
+   js/db.js — Multi-DB Engine, Private Vault Security, Dynamic Dates & Sync
+   ========================================================================== */
+(() => {
+  "use strict";
+
+  const C = window.TripApp.cfg;
+
+  // Complete Relational Multi-DB Apps Script (Supports arbitrary cities, dates, 1..N days & Script Properties AI)
+  const APPS_SCRIPT_CODE = `function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getCityId_(e, parsed) {
+  var raw = (parsed && (parsed.city_id || parsed.city)) || (e && e.parameter && (e.parameter.city_id || e.parameter.city)) || "nainital";
+  var clean = String(raw).toLowerCase().replace(/[^a-z0-9_-]/g, "").trim();
+  return clean || "nainital";
+}
+
+function checkPin_(e, parsed) {
+  var reqPin = PropertiesService.getScriptProperties().getProperty("ACCESS_PIN");
+  if (!reqPin) return true;
+  var got = (parsed && parsed.pin) || (e && e.parameter && e.parameter.pin) || "";
+  return String(got) === String(reqPin);
+}
+
+function safeParseJson_(val, fallback) {
+  if (val === null || val === undefined || val === "") return fallback;
+  if (typeof val === "object") return val;
+  var s = String(val).trim();
+  if (!s || (s.charAt(0) !== "{" && s.charAt(0) !== "[")) return fallback;
+  try { return JSON.parse(s); } catch (err) { return fallback; }
+}
+
+function readTableObjects_(ss, sheetName, cityId) {
+  var sh = ss.getSheetByName(sheetName);
+  if (!sh || sh.getLastRow() < 1) return { headers: [], rows: [] };
+  var vals = sh.getDataRange().getValues();
+  if (!vals.length) return { headers: [], rows: [] };
+  var headers = vals[0].map(function (h) { return String(h || "").trim(); });
+  var cityCol = headers.indexOf("city_id");
+  var targetCity = cityId ? String(cityId).toLowerCase() : "";
+  var out = [];
+  for (var r = 1; r < vals.length; r++) {
+    var row = vals[r];
+    if (row.join("") === "") continue;
+    if (targetCity && cityCol !== -1 && String(row[cityCol]).toLowerCase().trim() !== targetCity) continue;
+    var obj = {};
+    for (var c = 0; c < headers.length; c++) {
+      var h = headers[c];
+      if (!h) continue;
+      var cell = row[c];
+      if (h.slice(-5) === "_json") {
+        obj[h] = safeParseJson_(cell, h.indexOf("meta") !== -1 || h.indexOf("extra") !== -1 ? {} : []);
+      } else {
+        obj[h] = cell;
+      }
+    }
+    out.push(obj);
+  }
+  return { headers: headers, rows: out };
+}
+
+function ensureSheetHeaders_(ss, sheetName, defaultHeaders) {
+  var sh = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
+  if (sh.getLastRow() < 1) {
+    sh.getRange(1, 1, 1, defaultHeaders.length).setValues([defaultHeaders]);
+  }
+  return sh;
+}
+
+function writePartitionedTable_(ss, sheetName, defaultHeaders, cityId, newObjs) {
+  var sh = ensureSheetHeaders_(ss, sheetName, defaultHeaders);
+  var vals = sh.getDataRange().getValues();
+  var headers = vals[0].map(function (h) { return String(h || "").trim(); });
+  if (!headers.length || !headers[0]) headers = defaultHeaders.slice();
+  var cityCol = headers.indexOf("city_id");
+  var kept = [];
+  for (var r = 1; r < vals.length; r++) {
+    if (vals[r].join("") === "") continue;
+    if (cityCol === -1 || String(vals[r][cityCol]).toLowerCase().trim() !== cityId) {
+      kept.push(vals[r]);
+    }
+  }
+  var appended = (newObjs || []).map(function (obj) {
+    return headers.map(function (h) {
+      if (h === "city_id") return cityId;
+      var v = obj[h];
+      if (v === undefined || v === null) return "";
+      if (h.slice(-5) === "_json") return typeof v === "string" ? v : JSON.stringify(v);
+      return v;
+    });
+  });
+  var all = [headers].concat(kept).concat(appended);
+  sh.clearContents();
+  if (all.length > 0) sh.getRange(1, 1, all.length, headers.length).setValues(all);
+}
+
+function upsertRowById_(ss, sheetName, defaultHeaders, cityId, obj) {
+  var sh = ensureSheetHeaders_(ss, sheetName, defaultHeaders);
+  var vals = sh.getDataRange().getValues();
+  var headers = vals[0].map(function (h) { return String(h || "").trim(); });
+  var cityCol = headers.indexOf("city_id");
+  var idKey = headers.indexOf("id") !== -1 ? "id" : (headers.indexOf("uid") !== -1 ? "uid" : headers[0]);
+  var idCol = headers.indexOf(idKey);
+  var matchId = String(obj[idKey] || "");
+  var serialized = headers.map(function (h) {
+    if (h === "city_id") return cityId;
+    var v = obj[h];
+    if (v === undefined || v === null) return "";
+    if (h.slice(-5) === "_json") return typeof v === "string" ? v : JSON.stringify(v);
+    return v;
+  });
+  if (matchId && idCol !== -1) {
+    for (var r = 1; r < vals.length; r++) {
+      var sameCity = cityCol === -1 || String(vals[r][cityCol]).toLowerCase().trim() === cityId;
+      if (sameCity && String(vals[r][idCol]) === matchId) {
+        sh.getRange(r + 1, 1, 1, headers.length).setValues([serialized]);
+        return;
+      }
+    }
+  }
+  sh.appendRow(serialized);
+}
+
+function readCities_(ss) {
+  var q = readTableObjects_(ss, "_Cities", "");
+  return q.rows.map(function (r) {
+    var cid = String(r.city_id || "").toLowerCase();
+    var cname = String(r.city_name || cid);
+    return {
+      city_id: cid, id: cid, city_name: cname, name: cname, module: cname,
+      dates: String(r.dates || "Flexible"),
+      startDate: String(r.start_date || ""),
+      endDate: String(r.end_date || ""),
+      subtitle: String(r.subtitle || "4 Travelers"),
+      cousins: Array.isArray(r.cousins_json) ? r.cousins_json : null,
+      dayMeta: r.day_meta_json && typeof r.day_meta_json === "object" ? r.day_meta_json : {},
+      quickCalls: Array.isArray(r.quick_calls_json) ? r.quick_calls_json : [],
+      day3_mode: String(r.day3_mode || "clear"),
+      updated_at: r.updated_at || 0
+    };
+  }).filter(function (c) { return !!c.id; });
+}
+
+function upsertCityRegistry_(ss, cityId, cm, st, nowVal) {
+  var headers = ["city_id", "city_name", "dates", "start_date", "end_date", "subtitle", "cousins_json", "day_meta_json", "quick_calls_json", "day3_mode", "active", "updated_at"];
+  upsertRowById_(ss, "_Cities", headers, cityId, {
+    city_id: cityId,
+    city_name: (cm && (cm.city_name || cm.name)) || cityId.charAt(0).toUpperCase() + cityId.slice(1),
+    dates: (cm && cm.dates) || "Flexible",
+    start_date: (cm && cm.startDate) || "",
+    end_date: (cm && cm.endDate) || "",
+    subtitle: (cm && cm.subtitle) || "4 Travelers",
+    cousins_json: (st && st.cousins) || ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
+    day_meta_json: (cm && cm.dayMeta) || {},
+    quick_calls_json: (st && st.quickCalls) || (cm && cm.quickCalls) || [],
+    day3_mode: (st && st.day3Mode) || "clear",
+    active: true,
+    updated_at: nowVal
+  });
+}
+
+function readTheme_(ss) {
+  var sh = ss.getSheetByName("_Theme");
+  var theme = {};
+  if (!sh || sh.getLastRow() < 2) return theme;
+  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i][0]) theme[String(rows[i][0])] = String(rows[i][1] || "");
+  }
+  return theme;
+}
+
+function readSchemaMap_(ss) {
+  var q = readTableObjects_(ss, "_Schema", "");
+  var schema = {};
+  for (var i = 0; i < q.rows.length; i++) {
+    var r = q.rows[i];
+    var t = String(r.table_name || "_Places");
+    if (!schema[t]) schema[t] = [];
+    schema[t].push({ field: r.field, type: r.type, required: r.required, allowed: r.allowed_or_bounds });
+  }
+  return schema;
+}
+
+function buildStateFromDB_(ss, cityId, citiesList) {
+  var cityRow = null;
+  for (var i = 0; i < citiesList.length; i++) {
+    if (citiesList[i].id === cityId) { cityRow = citiesList[i]; break; }
+  }
+  var placesQ = readTableObjects_(ss, "_Places", cityId);
+  var itinQ = readTableObjects_(ss, "_Itinerary", cityId);
+  var notesQ = readTableObjects_(ss, "_Notes", cityId);
+  var budgetQ = readTableObjects_(ss, "_Budget", cityId);
+  var packQ = readTableObjects_(ss, "_Packing", cityId);
+
+  var counts = { places: placesQ.rows.length, stops: itinQ.rows.length, notes: notesQ.rows.length, budget: budgetQ.rows.length, packing: packQ.rows.length };
+  if (counts.stops + counts.notes + counts.budget + counts.packing + counts.places === 0) {
+    return { state: null, counts: counts };
+  }
+
+  var days = {};
+  var votes = {};
+  itinQ.rows.sort(function (a, b) { return (Number(a.slot_order) || 0) - (Number(b.slot_order) || 0); });
+  for (var j = 0; j < itinQ.rows.length; j++) {
+    var s = itinQ.rows[j];
+    var dk = String(s.day_key || "1");
+    if (!days[dk]) days[dk] = [];
+    var uid = String(s.uid || ("s_" + j));
+    days[dk].push({
+      uid: uid,
+      placeId: String(s.place_id || ""),
+      time: String(s.time || "Flexible"),
+      dur: Number(s.dur) || 60,
+      cost: Number(s.cost) || 0,
+      tip: String(s.tip || "")
+    });
+    var up = Array.isArray(s.votes_up_json) ? s.votes_up_json : [];
+    var down = Array.isArray(s.votes_down_json) ? s.votes_down_json : [];
+    if (up.length || down.length) votes[uid] = { up: up, down: down };
+  }
+
+  var places = placesQ.rows.filter(function (pr) { return pr.id && pr.name; }).map(function (pr) {
+    return {
+      id: String(pr.id), name: String(pr.name), cat: String(pr.cat || "Cafe"),
+      zone: String(pr.zone || ""), rating: pr.rating !== "" && pr.rating !== null ? Number(pr.rating) : null,
+      closedDay: String(pr.closedDay || "None"), hours: String(pr.hours || ""), cost: Number(pr.cost) || 0,
+      phone: String(pr.phone || ""), address: String(pr.address || ""), status: String(pr.status || "Verified"),
+      famous: String(pr.famous || ""), notes: String(pr.notes || ""), sourceUrl: String(pr.sourceUrl || ""),
+      photo_url: String(pr.photo_url || ""), extra: pr.extra_json && typeof pr.extra_json === "object" ? pr.extra_json : {}
+    };
+  });
+
+  return {
+    counts: counts,
+    state: {
+      updatedAt: (cityRow && cityRow.updated_at) || Date.now(),
+      cousins: (cityRow && cityRow.cousins) || ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
+      day3Mode: (cityRow && cityRow.day3_mode) || "clear",
+      quickCalls: (cityRow && cityRow.quickCalls) || [],
+      customPlaces: places,
+      days: days,
+      votes: votes,
+      notes: notesQ.rows.map(function (n) {
+        return {
+          id: String(n.id || ""), author: String(n.author || "Traveler"), tag: String(n.tag || "Idea"),
+          scope: String(n.scope || "All Days"), text: String(n.text || ""),
+          resolved: String(n.resolved).toUpperCase() === "TRUE" || n.resolved === true,
+          likes: Array.isArray(n.likes_json) ? n.likes_json : [], ts: String(n.ts || "Now")
+        };
+      }),
+      budget: budgetQ.rows.map(function (b) {
+        return {
+          id: String(b.id || ""), category: String(b.category || ""), total: Number(b.total) || 0,
+          paidBy: String(b.paidBy || ""), settled: String(b.settled).toUpperCase() === "TRUE" || b.settled === true, note: String(b.note || "")
+        };
+      }),
+      packing: packQ.rows.map(function (pk) {
+        return {
+          id: String(pk.id || ""), cat: String(pk.cat || "Gear"), text: String(pk.text || ""),
+          done: String(pk.done).toUpperCase() === "TRUE" || pk.done === true
+        };
+      })
+    }
+  };
+}
+
+function enrichSpotWithGemini_(query, city) {
+  var apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
+  if (!apiKey) return { ok: false, error: "Set GEMINI_API_KEY in Apps Script Project Settings -> Script Properties." };
+  var payload = {
+    model: "gemini-4-hydrogen",
+    input: "Research and return verified travel details for this spot or cafe in " + city + ": " + query + ". Fill hours, est. cost per person in INR (integer), phone if available, exact address, famous dishes or activities, practical notes, and closedDay (None, Mon, Tue, Wed, Thu, Fri, Sat, Sun, or Closed).",
+    tools: [{ type: "google_search" }, { type: "url_context" }],
+    response_format: {
+      type: "text", mime_type: "application/json",
+      schema: {
+        type: "object",
+        properties: {
+          name: { type: "string" }, cat: { type: "string" }, zone: { type: "string" },
+          rating: { type: "number" }, closedDay: { type: "string" }, hours: { type: "string" },
+          cost: { type: "integer" }, phone: { type: "string" }, address: { type: "string" },
+          status: { type: "string" }, famous: { type: "string" }, notes: { type: "string" }
+        },
+        required: ["name", "cat", "zone", "hours", "cost", "address", "famous", "notes"]
+      }
+    }
+  };
+  var resp = UrlFetchApp.fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+    method: "post", contentType: "application/json",
+    headers: { "x-goog-api-key": apiKey, "Api-Revision": "2026-05-20" },
+    payload: JSON.stringify(payload), muteHttpExceptions: true
+  });
+  if (resp.getResponseCode() >= 400) return { ok: false, error: "Gemini API HTTP " + resp.getResponseCode() };
+  var data = JSON.parse(resp.getContentText());
+  var rawText = "";
+  var outputs = data && data.outputs ? data.outputs : [];
+  for (var i = outputs.length - 1; i >= 0; i--) {
+    var stp = outputs[i];
+    if (stp.type === "model_output" || stp.role === "model" || !stp.type) {
+      if (typeof stp.text === "string" && stp.text) { rawText = stp.text; break; }
+      if (Array.isArray(stp.content)) {
+        for (var j = 0; j < stp.content.length; j++) {
+          if (stp.content[j].type === "text" && stp.content[j].text) { rawText = stp.content[j].text; break; }
+        }
+      }
+      if (rawText) break;
+    }
+  }
+  if (!rawText) return { ok: false, error: "Gemini returned no text output" };
+  return { ok: true, spot: JSON.parse(rawText) };
+}
+
+function doGet(e) {
+  if (!checkPin_(e, null)) return jsonOut_({ ok: false, error: "Access PIN required or invalid" });
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var cityId = getCityId_(e, null);
+  var action = (e && e.parameter && e.parameter.action) || "pull";
+  var table = e && e.parameter && e.parameter.table ? String(e.parameter.table) : "";
+  if (action === "query" && table) {
+    var q = readTableObjects_(ss, table, table === "_Schema" || table === "_Cities" || table === "_Theme" ? "" : cityId);
+    return jsonOut_({ ok: true, db_mode: "relational", table: table, city_id: cityId, count: q.rows.length, schema: readSchemaMap_(ss)[table] || [], rows: q.rows });
+  }
+  var citiesList = readCities_(ss);
+  var assembled = buildStateFromDB_(ss, cityId, citiesList);
+  return jsonOut_({ ok: true, db_mode: "relational", city_id: cityId, cities: citiesList, theme: readTheme_(ss), schema: readSchemaMap_(ss), counts: assembled.counts, state: assembled.state });
+}
+
+function doPost(e) {
+  var raw = e && e.postData && e.postData.contents ? String(e.postData.contents) : "";
+  if (!raw || raw.length > 250000) return jsonOut_({ ok: false, error: "Invalid payload size" });
+  var parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== "object") return jsonOut_({ ok: false, error: "Invalid JSON body" });
+  if (!checkPin_(e, parsed)) return jsonOut_({ ok: false, error: "Invalid Access PIN" });
+  var cityId = getCityId_(e, parsed);
+  if (parsed.action === "enrichSpot") return jsonOut_(enrichSpotWithGemini_(String(parsed.query || ""), cityId));
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    var nowMs = Date.now();
+    if (parsed.action === "upsertRow" && parsed.table && parsed.row) {
+      var tbl = String(parsed.table);
+      var defHeaders = tbl === "_Notes" ? ["city_id", "id", "author", "tag", "scope", "text", "resolved", "likes_json", "ts"]
+        : tbl === "_Budget" ? ["city_id", "id", "category", "total", "paidBy", "settled", "note"]
+        : tbl === "_Packing" ? ["city_id", "id", "cat", "text", "done"]
+        : ["city_id", "id", "name", "cat", "zone", "rating", "closedDay", "hours", "cost", "phone", "address", "status", "famous", "notes", "sourceUrl", "photo_url", "extra_json"];
+      upsertRowById_(ss, tbl, defHeaders, cityId, parsed.row);
+      return jsonOut_({ ok: true, city_id: cityId, table: tbl });
+    }
+    if (parsed.themePreset) {
+      var ts = ss.getSheetByName("_Theme");
+      if (ts && ts.getLastRow() >= 2) {
+        var tRows = ts.getRange(2, 1, ts.getLastRow() - 1, 1).getValues();
+        for (var k = 0; k < tRows.length; k++) {
+          if (String(tRows[k][0]) === "brand_preset") { ts.getRange(k + 2, 2).setValue(String(parsed.themePreset)); break; }
+        }
+      }
+    }
+    var st = parsed.state || parsed.payload;
+    if (parsed.cityMeta || st) upsertCityRegistry_(ss, cityId, parsed.cityMeta, st, st && st.updatedAt ? st.updatedAt : nowMs);
+    if (st) {
+      if (Array.isArray(st.customPlaces) && st.customPlaces.length) {
+        var pHeaders = ["city_id", "id", "name", "cat", "zone", "rating", "closedDay", "hours", "cost", "phone", "address", "status", "famous", "notes", "sourceUrl", "photo_url", "extra_json"];
+        for (var pi = 0; pi < st.customPlaces.length; pi++) {
+          var cp = Object.assign({}, st.customPlaces[pi], { extra_json: st.customPlaces[pi].extra || {} });
+          upsertRowById_(ss, "_Places", pHeaders, cityId, cp);
+        }
+      }
+      var itinObjs = [];
+      var dayKeys = Object.keys(st.days || {});
+      for (var d = 0; d < dayKeys.length; d++) {
+        var dk = dayKeys[d];
+        var stops = st.days[dk] || [];
+        for (var idx = 0; idx < stops.length; idx++) {
+          var s = stops[idx];
+          var v = (st.votes && st.votes[s.uid]) || {};
+          itinObjs.push({ day_key: dk, slot_order: idx + 1, uid: s.uid, place_id: s.placeId, time: s.time, dur: s.dur, cost: s.cost, tip: s.tip, votes_up_json: v.up || [], votes_down_json: v.down || [] });
+        }
+      }
+      writePartitionedTable_(ss, "_Itinerary", ["city_id", "day_key", "slot_order", "uid", "place_id", "time", "dur", "cost", "tip", "votes_up_json", "votes_down_json"], cityId, itinObjs);
+      writePartitionedTable_(ss, "_Notes", ["city_id", "id", "author", "tag", "scope", "text", "resolved", "likes_json", "ts"], cityId, (st.notes || []).map(function (n) {
+        return { id: n.id, author: n.author, tag: n.tag, scope: n.scope, text: n.text, resolved: !!n.resolved, likes_json: n.likes || [], ts: n.ts || "Now" };
+      }));
+      writePartitionedTable_(ss, "_Budget", ["city_id", "id", "category", "total", "paidBy", "settled", "note"], cityId, st.budget || []);
+      writePartitionedTable_(ss, "_Packing", ["city_id", "id", "cat", "text", "done"], cityId, st.packing || []);
+    }
+    var updated = buildStateFromDB_(ss, cityId, readCities_(ss));
+    return jsonOut_({ ok: true, db_mode: "relational", city_id: cityId, cities: readCities_(ss), counts: updated.counts });
+  } finally {
+    lock.releaseLock();
+  }
+}`;
+
+  const runtime = {
+    localBridge: false,
+    geminiReady: false,
+    lastDbCounts: null,
+    lastDbQueryResult: null,
+    syncPushTimer: null
+  };
+
+  function getCityStorageKey(cityId) {
+    return cityId === "nainital" ? C.LEGACY_NAINITAL_KEY : `trip_planner_city_${cityId}`;
+  }
+
+  function buildDayMetaRange(cityName, startDateStr, endDateStr, fallbackCount = 4) {
+    const out = {};
+    const sMs = startDateStr ? Date.parse(startDateStr + "T00:00:00Z") : NaN;
+    const eMs = endDateStr ? Date.parse(endDateStr + "T00:00:00Z") : NaN;
+    let count = fallbackCount;
+    if (Number.isFinite(sMs) && Number.isFinite(eMs) && eMs >= sMs) {
+      count = Math.min(30, Math.max(1, Math.round((eMs - sMs) / 86400000) + 1));
+    }
+    for (let d = 1; d <= count; d++) {
+      let dateStr = `Day ${d}`;
+      let dow = `D${d}`;
+      if (Number.isFinite(sMs)) {
+        const dt = new Date(sMs + (d - 1) * 86400000);
+        const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        dow = days[dt.getUTCDay()];
+        dateStr = `${dow}, ${months[dt.getUTCMonth()]} ${dt.getUTCDate()}`;
+      }
+      out[String(d)] = {
+        label: `Day ${d}`,
+        date: dateStr,
+        dow,
+        title: `${cityName} · Day ${d}`,
+        subtitle: "Tap + Add Spot (AI) or browse DB spots"
+      };
+    }
+    return out;
+  }
+
+  function formatDatesBadge(startDateStr, endDateStr, rawDates) {
+    if (rawDates && rawDates !== "Flexible") return rawDates;
+    if (startDateStr && endDateStr) {
+      const s = new Date(startDateStr + "T00:00:00Z");
+      const e = new Date(endDateStr + "T00:00:00Z");
+      if (!Number.isNaN(s.getTime()) && !Number.isNaN(e.getTime())) {
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        if (s.getUTCMonth() === e.getUTCMonth()) {
+          return `${months[s.getUTCMonth()]} ${s.getUTCDate()}–${e.getUTCDate()}`;
+        }
+        return `${months[s.getUTCMonth()]} ${s.getUTCDate()}–${months[e.getUTCMonth()]} ${e.getUTCDate()}`;
+      }
+    }
+    return "Flexible";
+  }
+
+  function sanitizeDayMeta(raw) {
+    const out = {};
+    if (!C.isPlainObject(raw)) return out;
+    for (const [k, v] of Object.entries(raw).slice(0, 35)) {
+      if (!/^\d{1,2}$/.test(k) || !C.isPlainObject(v)) continue;
+      out[k] = {
+        label: C.cleanStr(v.label, 24, `Day ${k}`) || `Day ${k}`,
+        date: C.cleanStr(v.date, 32, `Day ${k}`) || `Day ${k}`,
+        dow: C.cleanStr(v.dow, 12, `D${k}`) || `D${k}`,
+        title: C.cleanStr(v.title, 80, `Day ${k}`) || `Day ${k}`,
+        subtitle: C.cleanStr(v.subtitle, 140, "")
+      };
+    }
+    return out;
+  }
+
+  function sanitizeQuickCalls(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (const sec of raw.slice(0, 12)) {
+      if (!C.isPlainObject(sec) || !Array.isArray(sec.items)) continue;
+      const items = [];
+      for (const it of sec.items.slice(0, 25)) {
+        if (!C.isPlainObject(it)) continue;
+        const name = C.cleanStr(it.name, 70, "");
+        const phone = C.cleanStr(it.phone, 24, "");
+        if (!name || !phone) continue;
+        items.push({ name, phone, note: C.cleanStr(it.note, 90, "") });
+      }
+      if (items.length) out.push({ group: C.cleanStr(sec.group, 50, "Contacts") || "Contacts", items });
+    }
+    return out;
+  }
+
+  function loadPortalMeta() {
+    const def = {
+      activeCityId: C.SHOWCASE_CITY.id,
+      cities: [{ ...C.SHOWCASE_CITY }],
+      brandPreset: "alpine",
+      portalTitle: "Trip Vault",
+      accessPin: "",
+      sheetUrl: ""
+    };
+    try {
+      const raw = localStorage.getItem(C.META_STORAGE_KEY);
+      if (!raw || raw.length > 100000) return def;
+      const p = C.safeJsonParse(raw);
+      if (!C.isPlainObject(p)) return def;
+      const cities = [];
+      if (Array.isArray(p.cities)) {
+        for (const c of p.cities.slice(0, 25)) {
+          if (!C.isPlainObject(c)) continue;
+          const cid = C.cleanStr(c.id || c.city_id, 32, "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+          const name = C.cleanStr(c.name || c.city_name, 36, "");
+          if (!cid || !name) continue;
+          cities.push({
+            id: cid, name, module: name,
+            dates: C.cleanStr(c.dates, 28, "Flexible") || "Flexible",
+            startDate: C.cleanStr(c.startDate || c.start_date, 16, ""),
+            endDate: C.cleanStr(c.endDate || c.end_date, 16, ""),
+            subtitle: C.cleanStr(c.subtitle, 48, "4 Travelers") || "4 Travelers",
+            dayMeta: sanitizeDayMeta(c.dayMeta)
+          });
+        }
+      }
+      if (!cities.length) cities.push({ ...C.SHOWCASE_CITY });
+      const activeId = C.cleanStr(p.activeCityId, 32, cities[0].id).toLowerCase();
+      return {
+        activeCityId: cities.some((c) => c.id === activeId) ? activeId : cities[0].id,
+        cities,
+        brandPreset: C.THEME_PRESETS.includes(p.brandPreset) ? p.brandPreset : "alpine",
+        portalTitle: C.cleanStr(p.portalTitle, 32, "Trip Vault") || "Trip Vault",
+        accessPin: C.cleanStr(p.accessPin, 32, ""),
+        sheetUrl: C.isValidAppsScriptUrl(p.sheetUrl) ? C.cleanStr(p.sheetUrl, 300, "") : ""
+      };
+    } catch (e) {
+      return def;
+    }
+  }
+
+  let portalMeta = loadPortalMeta();
+
+  function savePortalMeta() {
+    try { localStorage.setItem(C.META_STORAGE_KEY, JSON.stringify(portalMeta)); } catch (e) {}
+  }
+
+  function hasRemoteBackend() {
+    return runtime.localBridge || C.isValidAppsScriptUrl(portalMeta.sheetUrl);
+  }
+
+  function getActiveCity() {
+    return portalMeta.cities.find((c) => c.id === portalMeta.activeCityId) || portalMeta.cities[0] || C.SHOWCASE_CITY;
+  }
+
+  function isShowcaseMode() {
+    return !hasRemoteBackend() && getActiveCity().id === "showcase";
+  }
+
+  function createDefaultState(cityObj = getActiveCity()) {
+    if (cityObj && cityObj.id === "showcase") {
+      return JSON.parse(JSON.stringify(C.SHOWCASE_DEFAULT_STATE));
+    }
+    const dayKeys = Object.keys((cityObj && cityObj.dayMeta) || {});
+    const days = {};
+    (dayKeys.length ? dayKeys : ["1", "2", "3", "4"]).forEach((dk) => { days[dk] = []; });
+    return {
+      updatedAt: 0,
+      cousins: ["Traveler 1", "Traveler 2", "Traveler 3", "Traveler 4"],
+      activeCousinIdx: 0,
+      day3Mode: "clear",
+      quickCalls: [],
+      customPlaces: [],
+      days,
+      votes: {},
+      notes: [
+        { id: "n_init_1", author: "Planner", tag: "Idea", scope: "All Days", text: `Ready to plan ${cityObj.name}! Tap + Add Spot to auto-fill places & cafes with AI.`, resolved: false, likes: [], ts: "Now" }
+      ],
+      budget: [
+        { id: "b1", category: "Stays & Check-Ins", total: 0, paidBy: "", settled: false, note: "Group accommodation" },
+        { id: "b2", category: "Transport & Transfers", total: 0, paidBy: "", settled: false, note: "Flights, trains or cabs" },
+        { id: "b3", category: "Food, Cafes & Entry", total: 0, paidBy: "", settled: false, note: "Daily spend" }
+      ],
+      packing: [
+        { id: "p1", text: "Confirm bookings & check-in timings", cat: "Deadline", done: false },
+        { id: "p2", text: "Carry valid ID & offline backups", cat: "Essentials", done: false }
+      ]
+    };
+  }
+
+  function sanitizePlace(raw, idx = 0, cityFallback = getActiveCity().name) {
+    if (!C.isPlainObject(raw)) return null;
+    const name = C.cleanStr(raw.name, 90, "");
+    if (!name) return null;
+    const rawId = C.cleanStr(raw.id, 48, "");
+    const rawRating = raw.rating !== null && raw.rating !== undefined && raw.rating !== "" ? Number(raw.rating) : null;
+    const rating = rawRating !== null && Number.isFinite(rawRating)
+      ? Math.min(5, Math.max(1, Math.round(rawRating * 10) / 10))
+      : null;
+
+    return {
+      id: C.SAFE_ID_RE.test(rawId) && !C.DANGEROUS_KEYS.has(rawId) ? rawId : `spot_${idx}_${Date.now()}`,
+      name,
+      cat: C.VALID_PLACE_CATS.has(raw.cat) ? raw.cat : "Cafe",
+      zone: C.cleanStr(raw.zone, 48, cityFallback) || cityFallback,
+      rating,
+      closedDay: C.VALID_CLOSED_DAYS.has(raw.closedDay) ? raw.closedDay : "None",
+      hours: C.cleanStr(raw.hours, 80, "9:00 AM–8:00 PM") || "9:00 AM–8:00 PM",
+      cost: C.cleanInt(raw.cost, 0, 100000, 0),
+      phone: C.cleanStr(raw.phone, 24, ""),
+      address: C.cleanStr(raw.address, 140, raw.zone || cityFallback) || cityFallback,
+      status: C.cleanStr(raw.status, 32, "Verified") || "Verified",
+      famous: C.cleanStr(raw.famous, 300, ""),
+      notes: C.cleanStr(raw.notes, 360, ""),
+      sourceUrl: C.sanitizeMapsUrl(raw.sourceUrl),
+      photo_url: C.sanitizePhotoUrl(raw.photo_url || raw.photoUrl),
+      extra: C.isPlainObject(raw.extra) ? raw.extra : {}
+    };
+  }
+
+  function sanitizeState(raw, fallback) {
+    const cityObj = getActiveCity();
+    const def = fallback || createDefaultState(cityObj);
+    if (!C.isPlainObject(raw)) return def;
+
+    const out = {
+      updatedAt: C.parseTs(raw.updatedAt),
+      cousins: def.cousins.slice(),
+      activeCousinIdx: C.cleanInt(raw.activeCousinIdx, 0, 3, def.activeCousinIdx),
+      day3Mode: raw.day3Mode === "snow" ? "snow" : "clear",
+      quickCalls: sanitizeQuickCalls(raw.quickCalls || def.quickCalls),
+      customPlaces: [],
+      days: {},
+      votes: {},
+      notes: [],
+      budget: [],
+      packing: []
+    };
+
+    if (Array.isArray(raw.cousins) && raw.cousins.length === 4) {
+      out.cousins = raw.cousins.map((c, i) => C.cleanStr(c, 24, def.cousins[i]) || def.cousins[i]);
+    }
+
+    const placeMap = Object.create(null);
+    const placeSrc = Array.isArray(raw.customPlaces) ? raw.customPlaces : (def.customPlaces || []);
+    for (const cp of placeSrc.slice(0, 250)) {
+      const cleanCp = sanitizePlace(cp, out.customPlaces.length, cityObj.name);
+      if (!cleanCp || Object.prototype.hasOwnProperty.call(placeMap, cleanCp.id)) continue;
+      placeMap[cleanCp.id] = cleanCp;
+      out.customPlaces.push(cleanCp);
+    }
+
+    // Flexible dynamic day_key sanitizer (supports 1..30, N_clear, N_snow)
+    const rawDays = C.isPlainObject(raw.days) ? raw.days : {};
+    const allKeys = new Set([...Object.keys(def.days || {}), ...Object.keys(rawDays)]);
+    if (!allKeys.size) allKeys.add("1");
+    for (const dk of allKeys) {
+      if (!/^(\d{1,2})(_clear|_snow)?$/.test(dk)) continue;
+      const src = Array.isArray(rawDays[dk]) ? rawDays[dk] : (Array.isArray(def.days[dk]) ? def.days[dk] : []);
+      const cleanStops = [];
+      for (const s of src.slice(0, 60)) {
+        if (!C.isPlainObject(s)) continue;
+        const pid = C.cleanStr(s.placeId, 48, "");
+        if (!pid) continue;
+        const pObj = placeMap[pid] || { id: pid, cost: 0, notes: "" };
+        const uid = C.cleanStr(s.uid, 48, "");
+        cleanStops.push({
+          uid: C.SAFE_ID_RE.test(uid) && !C.DANGEROUS_KEYS.has(uid) ? uid : `s_${cleanStops.length}_${Date.now()}`,
+          placeId: pid,
+          time: C.cleanStr(s.time, 40, "Flexible") || "Flexible",
+          dur: C.cleanInt(s.dur, 0, 1440, 60),
+          cost: C.cleanInt(s.cost, 0, 100000, pObj.cost || 0),
+          tip: C.cleanStr(s.tip, 400, pObj.notes || "")
+        });
+      }
+      out.days[dk] = cleanStops;
+    }
+
+    if (C.isPlainObject(raw.votes)) {
+      let count = 0;
+      for (const [uid, v] of Object.entries(raw.votes)) {
+        if (count++ >= 300) break;
+        if (!C.SAFE_ID_RE.test(uid) || !C.isPlainObject(v)) continue;
+        const up = Array.isArray(v.up) ? v.up.slice(0, 8).map((x) => C.cleanStr(x, 24, "")).filter(Boolean) : [];
+        const down = Array.isArray(v.down) ? v.down.slice(0, 8).map((x) => C.cleanStr(x, 24, "")).filter(Boolean) : [];
+        out.votes[uid] = { up, down };
+      }
+    }
+
+    const validTags = new Set(["Deadline", "Alert", "Question", "Idea"]);
+    if (Array.isArray(raw.notes)) {
+      for (const n of raw.notes.slice(0, 150)) {
+        if (!C.isPlainObject(n)) continue;
+        const nid = C.cleanStr(n.id, 48, "");
+        const text = C.cleanStr(n.text, 500, "");
+        if (!text) continue;
+        out.notes.push({
+          id: C.SAFE_ID_RE.test(nid) ? nid : `note_${out.notes.length}_${Date.now()}`,
+          author: C.cleanStr(n.author, 24, "Traveler") || "Traveler",
+          tag: validTags.has(n.tag) ? n.tag : "Idea",
+          scope: C.cleanStr(n.scope, 40, "All Days") || "All Days",
+          text,
+          resolved: Boolean(n.resolved),
+          likes: Array.isArray(n.likes) ? n.likes.slice(0, 8).map((x) => C.cleanStr(x, 24, "")).filter(Boolean) : [],
+          ts: C.cleanStr(n.ts, 24, "Now") || "Now"
+        });
+      }
+    } else {
+      out.notes = def.notes;
+    }
+
+    if (Array.isArray(raw.budget)) {
+      for (const b of raw.budget.slice(0, 100)) {
+        if (!C.isPlainObject(b)) continue;
+        const bid = C.cleanStr(b.id, 48, "");
+        const category = C.cleanStr(b.category, 80, "");
+        if (!category) continue;
+        out.budget.push({
+          id: C.SAFE_ID_RE.test(bid) ? bid : `b_${out.budget.length}_${Date.now()}`,
+          category,
+          total: C.cleanInt(b.total, 0, 10000000, 0),
+          paidBy: C.cleanStr(b.paidBy, 24, ""),
+          settled: Boolean(b.settled),
+          note: C.cleanStr(b.note, 160, "")
+        });
+      }
+    } else {
+      out.budget = def.budget;
+    }
+
+    const validPackCats = new Set(["Deadline", "Clothing", "Gear", "Essentials", "Health"]);
+    if (Array.isArray(raw.packing)) {
+      for (const p of raw.packing.slice(0, 150)) {
+        if (!C.isPlainObject(p)) continue;
+        const pid = C.cleanStr(p.id, 48, "");
+        const text = C.cleanStr(p.text, 160, "");
+        if (!text) continue;
+        out.packing.push({
+          id: C.SAFE_ID_RE.test(pid) ? pid : `p_${out.packing.length}_${Date.now()}`,
+          text,
+          cat: validPackCats.has(p.cat) ? p.cat : "Gear",
+          done: Boolean(p.done)
+        });
+      }
+    } else {
+      out.packing = def.packing;
+    }
+
+    return out;
+  }
+
+  function loadCityState(cityObj) {
+    const def = createDefaultState(cityObj);
+    try {
+      const raw = localStorage.getItem(getCityStorageKey(cityObj.id));
+      if (raw && raw.length <= C.MAX_STATE_HASH_LEN * 3) {
+        const parsed = C.safeJsonParse(raw);
+        if (C.isPlainObject(parsed) && parsed.days) return sanitizeState(parsed, def);
+      }
+    } catch (e) {}
+    return def;
+  }
+
+  let state = loadCityState(getActiveCity());
+
+  function getPlaceById(id) {
+    if (!id) return null;
+    if (state && Array.isArray(state.customPlaces)) {
+      const hit = state.customPlaces.find((p) => p.id === id);
+      if (hit) return hit;
+    }
+    if (isShowcaseMode()) {
+      const demo = C.SHOWCASE_PLACES.find((p) => p.id === id);
+      if (demo) return demo;
+    }
+    return null;
+  }
+
+  function getAllWikiPlaces() {
+    return Array.isArray(state.customPlaces) ? state.customPlaces : [];
+  }
+
+  function getCityDayNumbers(cityObj = getActiveCity(), stateObj = state) {
+    const nums = new Set();
+    Object.keys((cityObj && cityObj.dayMeta) || {}).forEach((k) => { if (/^\d{1,2}$/.test(k)) nums.add(Number(k)); });
+    Object.keys((stateObj && stateObj.days) || {}).forEach((k) => {
+      const m = k.match(/^(\d{1,2})/);
+      if (m) nums.add(Number(m[1]));
+    });
+    if (!nums.size) nums.add(1);
+    return [...nums].sort((a, b) => a - b);
+  }
+
+  function getDayMeta(dayNum, cityObj = getActiveCity()) {
+    const d = C.cleanInt(dayNum, 1, 30, 1);
+    const metaMap = (cityObj && cityObj.dayMeta) || {};
+    if (metaMap[String(d)]) return metaMap[String(d)];
+    return {
+      label: `Day ${d}`,
+      date: cityObj.dates && cityObj.dates !== "Flexible" ? `${cityObj.dates} · D${d}` : `Day ${d}`,
+      dow: `D${d}`,
+      title: `${cityObj.name} · Day ${d}`,
+      subtitle: "Tap + Add Spot (AI) to customize this day"
+    };
+  }
+
+  function getActiveDayKey(dayNum = window.TripApp.uiState.activeDay) {
+    if (dayNum === 3 && (state.days["3_clear"] || state.days["3_snow"])) {
+      return state.day3Mode === "snow" ? "3_snow" : "3_clear";
+    }
+    return String(dayNum);
+  }
+
+  function saveState(skipRemotePush = false) {
+    state.updatedAt = Date.now();
+    const city = getActiveCity();
+    if (city.id !== "showcase") {
+      try { localStorage.setItem(getCityStorageKey(city.id), JSON.stringify(state)); } catch (e) {}
+    }
+    if (!skipRemotePush && hasRemoteBackend() && city.id !== "showcase") {
+      window.TripApp.ui.setSyncBadge("syncing", "Saving DB...");
+      clearTimeout(runtime.syncPushTimer);
+      runtime.syncPushTimer = setTimeout(() => pushToRemoteDB(true), 1200);
+    }
+  }
+
+  function applyRemoteRegistry(data) {
+    let metaChanged = false;
+    if (C.isPlainObject(data) && C.isPlainObject(data.theme)) {
+      const preset = C.cleanStr(data.theme.brand_preset, 24, "").toLowerCase();
+      const title = C.cleanStr(data.theme.portal_title, 32, "");
+      if (C.THEME_PRESETS.includes(preset) && preset !== portalMeta.brandPreset) { portalMeta.brandPreset = preset; metaChanged = true; }
+      if (title && title !== portalMeta.portalTitle) { portalMeta.portalTitle = title; metaChanged = true; }
+    }
+    if (C.isPlainObject(data) && Array.isArray(data.cities) && data.cities.length > 0) {
+      const remoteCities = [];
+      for (const rc of data.cities.slice(0, 25)) {
+        if (!C.isPlainObject(rc)) continue;
+        const cid = C.cleanStr(rc.city_id || rc.id, 32, "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+        const cname = C.cleanStr(rc.city_name || rc.name, 36, "");
+        if (!cid || !cname) continue;
+        remoteCities.push({
+          id: cid, name: cname, module: cname,
+          dates: C.cleanStr(rc.dates, 28, "Flexible") || "Flexible",
+          startDate: C.cleanStr(rc.startDate || rc.start_date, 16, ""),
+          endDate: C.cleanStr(rc.endDate || rc.end_date, 16, ""),
+          subtitle: C.cleanStr(rc.subtitle, 48, "4 Travelers") || "4 Travelers",
+          dayMeta: sanitizeDayMeta(rc.dayMeta || rc.day_meta_json)
+        });
+      }
+      if (remoteCities.length > 0) {
+        portalMeta.cities = remoteCities;
+        if (!remoteCities.some((c) => c.id === portalMeta.activeCityId)) {
+          portalMeta.activeCityId = remoteCities[0].id;
+          state = loadCityState(getActiveCity());
+        }
+        metaChanged = true;
+      }
+    }
+    if (metaChanged) {
+      savePortalMeta();
+      window.TripApp.ui.applyThemeMeta();
+    }
+  }
+
+  async function pullFromRemoteDB(silent = false) {
+    const useLocal = runtime.localBridge;
+    const url = C.cleanStr(portalMeta.sheetUrl, 300, "");
+    if (!useLocal && !C.isValidAppsScriptUrl(url)) {
+      if (!silent) window.TripApp.ui.showToast("Enter your Private Apps Script /exec URL or start server.mjs");
+      return;
+    }
+    const city = getActiveCity();
+    const targetCityId = city.id === "showcase" ? "" : city.id;
+    window.TripApp.ui.setSyncBadge("syncing", "Querying DB...");
+    try {
+      const endpoint = useLocal
+        ? `/api/db?action=pull&city_id=${encodeURIComponent(targetCityId || "nainital")}&t=${Date.now()}`
+        : `${url}?action=pull&city_id=${encodeURIComponent(targetCityId || "nainital")}${portalMeta.accessPin ? `&pin=${encodeURIComponent(portalMeta.accessPin)}` : ""}&t=${Date.now()}`;
+
+      const res = await fetch(endpoint);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const txt = await res.text();
+      const data = C.safeJsonParse(txt);
+      if (C.isPlainObject(data) && data.ok === false) {
+        window.TripApp.ui.setSyncBadge("error", "PIN Locked");
+        if (!silent) window.TripApp.ui.showToast(C.cleanStr(data.error, 120, "Access PIN required"));
+        return;
+      }
+      if (C.isPlainObject(data) && C.isPlainObject(data.counts)) runtime.lastDbCounts = data.counts;
+      applyRemoteRegistry(data);
+      const activeCity = getActiveCity();
+      const remote = C.isPlainObject(data) ? (data.state || data.payload) : null;
+      const remoteTs = C.parseTs(remote && remote.updatedAt);
+      const localTs = C.parseTs(state.updatedAt);
+      if (C.isPlainObject(remote) && remote.days && (localTs === 0 || remoteTs > localTs || (!silent && remoteTs >= localTs))) {
+        const keepIdx = state.activeCousinIdx;
+        state = sanitizeState(remote, state);
+        state.activeCousinIdx = keepIdx;
+        if (activeCity.id !== "showcase") {
+          try { localStorage.setItem(getCityStorageKey(activeCity.id), JSON.stringify(state)); } catch (e) {}
+        }
+        window.TripApp.ui.renderAll();
+        if (!silent) window.TripApp.ui.showToast(`Loaded ${activeCity.name} from Private Sheet DB!`);
+      } else if (!silent) {
+        window.TripApp.ui.renderAll();
+        window.TripApp.ui.showToast("Up to date with Private Sheet DB");
+      }
+      window.TripApp.ui.setSyncBadge("live", useLocal ? "Local DB Engine" : "Private Sheet");
+    } catch (err) {
+      window.TripApp.ui.setSyncBadge("error", "Offline");
+      if (!silent) window.TripApp.ui.showToast("Could not query Private Sheet — using local cache");
+    }
+  }
+
+  async function pushToRemoteDB(silent = false) {
+    const city = getActiveCity();
+    if (city.id === "showcase") {
+      if (!silent) window.TripApp.ui.showToast("Connect Private DB first before saving");
+      return;
+    }
+    const useLocal = runtime.localBridge;
+    const url = C.cleanStr(portalMeta.sheetUrl, 300, "");
+    if (!useLocal && !C.isValidAppsScriptUrl(url)) {
+      if (!silent) window.TripApp.ui.showToast("Connect Private Apps Script URL or run server.mjs");
+      return;
+    }
+    window.TripApp.ui.setSyncBadge("syncing", "Saving DB...");
+    try {
+      const payload = {
+        action: "save",
+        city_id: city.id,
+        cityMeta: city,
+        pin: portalMeta.accessPin || "",
+        themePreset: portalMeta.brandPreset,
+        state: { ...state }
+      };
+      const res = await fetch(useLocal ? "/api/db" : url, {
+        method: "POST",
+        headers: { "Content-Type": useLocal ? "application/json" : "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = C.safeJsonParse(await res.text());
+      if (C.isPlainObject(data) && data.ok === false) {
+        window.TripApp.ui.setSyncBadge("error", "PIN Locked");
+        if (!silent) window.TripApp.ui.showToast(C.cleanStr(data.error, 120, "Access PIN rejected"));
+        return;
+      }
+      if (C.isPlainObject(data) && C.isPlainObject(data.counts)) runtime.lastDbCounts = data.counts;
+      window.TripApp.ui.setSyncBadge("live", useLocal ? "Local DB Engine" : "Private Sheet");
+      if (!silent) window.TripApp.ui.showToast(`Saved ${city.name} rows to Private Sheet DB!`);
+      if (window.TripApp.uiState.activeTab === "sync") window.TripApp.ui.renderSyncTab();
+    } catch (err) {
+      window.TripApp.ui.setSyncBadge("error", "Sync Retry");
+      if (!silent) window.TripApp.ui.showToast("Save failed — kept in local storage");
+    }
+  }
+
+  async function enrichSpotViaBackend(query) {
+    const city = getActiveCity();
+    const useLocal = runtime.localBridge;
+    const url = C.cleanStr(portalMeta.sheetUrl, 300, "");
+    if (!useLocal && !C.isValidAppsScriptUrl(url)) {
+      return { ok: false, error: "Run `node server.mjs` (reads body-routine-engine env) or connect Private Sheet URL in Vault." };
+    }
+    const endpoint = useLocal ? "/api/ai/enrich" : url;
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": useLocal ? "application/json" : "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "enrichSpot",
+        pin: portalMeta.accessPin || "",
+        city_id: city.id,
+        city: city.name,
+        query
+      })
+    });
+    if (!res.ok) return { ok: false, error: "HTTP " + res.status };
+    return C.safeJsonParse(await res.text());
+  }
+
+  async function runDbQuery(table) {
+    const city = getActiveCity();
+    const useLocal = runtime.localBridge;
+    const url = C.cleanStr(portalMeta.sheetUrl, 300, "");
+    if (!useLocal && !C.isValidAppsScriptUrl(url)) {
+      const localRows = table === "_Notes" ? state.notes
+        : table === "_Places" ? getAllWikiPlaces().slice(0, 10)
+        : table === "_Budget" ? state.budget
+        : table === "_Packing" ? state.packing
+        : table === "_Cities" ? portalMeta.cities
+        : table === "_Itinerary" ? state.days : [];
+      runtime.lastDbQueryResult = JSON.stringify({ mode: "local_cache_preview", table, city_id: city.id, rows: localRows }, null, 2);
+      window.TripApp.ui.renderSyncTab();
+      return;
+    }
+    const endpoint = useLocal
+      ? `/api/db?action=query&table=${encodeURIComponent(table)}&city_id=${encodeURIComponent(city.id)}&t=${Date.now()}`
+      : `${url}?action=query&table=${encodeURIComponent(table)}&city_id=${encodeURIComponent(city.id)}${portalMeta.accessPin ? `&pin=${encodeURIComponent(portalMeta.accessPin)}` : ""}&t=${Date.now()}`;
+    const res = await fetch(endpoint);
+    const parsed = C.safeJsonParse(await res.text());
+    runtime.lastDbQueryResult = JSON.stringify(parsed, null, 2);
+    window.TripApp.ui.renderSyncTab();
+  }
+
+  function switchCity(cityId) {
+    const target = portalMeta.cities.find((c) => c.id === cityId);
+    if (!target || target.id === portalMeta.activeCityId) return;
+    saveState(true);
+    portalMeta.activeCityId = target.id;
+    savePortalMeta();
+    state = loadCityState(target);
+    window.TripApp.uiState.activeDay = 1;
+    window.TripApp.uiState.expandedUid = null;
+    window.TripApp.uiState.wikiCat = "All";
+    window.TripApp.uiState.wikiQuery = "";
+    window.TripApp.ui.applyThemeMeta();
+    window.TripApp.ui.renderAll();
+    if (hasRemoteBackend() && target.id !== "showcase") pullFromRemoteDB(true);
+    window.TripApp.ui.showToast(`Switched to ${target.name}`);
+  }
+
+  async function createCity(name, startDate, endDate, customDatesLabel) {
+    const cleanName = C.cleanStr(name, 32, "");
+    if (!cleanName) return;
+    const baseId = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 24) || ("city_" + Date.now());
+    let cid = baseId;
+    let n = 2;
+    while (portalMeta.cities.some((c) => c.id === cid) || cid === "showcase") cid = `${baseId}_${n++}`;
+
+    const dayMeta = buildDayMetaRange(cleanName, startDate, endDate, 4);
+    const datesLabel = formatDatesBadge(startDate, endDate, C.cleanStr(customDatesLabel, 28, ""));
+    const newCity = { id: cid, name: cleanName, module: cleanName, dates: datesLabel, startDate: C.cleanStr(startDate, 16, ""), endDate: C.cleanStr(endDate, 16, ""), subtitle: "4 Travelers", dayMeta };
+
+    saveState(true);
+    portalMeta.cities = portalMeta.cities.filter((c) => c.id !== "showcase");
+    portalMeta.cities.push(newCity);
+    portalMeta.activeCityId = cid;
+    savePortalMeta();
+
+    state = createDefaultState(newCity);
+    state.updatedAt = Date.now();
+    try { localStorage.setItem(getCityStorageKey(cid), JSON.stringify(state)); } catch (e) {}
+
+    window.TripApp.uiState.activeDay = 1;
+    window.TripApp.uiState.expandedUid = null;
+    window.TripApp.ui.applyThemeMeta();
+    window.TripApp.ui.renderAll();
+    if (hasRemoteBackend()) await pushToRemoteDB(false);
+    else window.TripApp.ui.showToast(`Created ${cleanName} (${Object.keys(dayMeta).length} days)!`);
+  }
+
+  function addDayToCity() {
+    const city = getActiveCity();
+    if (city.id === "showcase") {
+      window.TripApp.ui.showToast("Create a custom city or unlock Private DB first");
+      return;
+    }
+    const nums = getCityDayNumbers(city, state);
+    const nextNum = (nums[nums.length - 1] || 0) + 1;
+    if (nextNum > 30) {
+      window.TripApp.ui.showToast("Max 30 days per trip");
+      return;
+    }
+    city.dayMeta = city.dayMeta || {};
+    const built = buildDayMetaRange(city.name, city.startDate, "", nextNum);
+    city.dayMeta[String(nextNum)] = built[String(nextNum)] || {
+      label: `Day ${nextNum}`, date: `Day ${nextNum}`, dow: `D${nextNum}`, title: `${city.name} · Day ${nextNum}`, subtitle: "Tap + Add Spot to plan"
+    };
+    state.days[String(nextNum)] = [];
+    savePortalMeta();
+    saveState();
+    window.TripApp.uiState.activeDay = nextNum;
+    window.TripApp.ui.renderPlanTab();
+    window.TripApp.ui.showToast(`Added Day ${nextNum}`);
+  }
+
+  function updateDayMeta(dayNum, dateLabel, title, subtitle) {
+    const city = getActiveCity();
+    const key = String(C.cleanInt(dayNum, 1, 30, 1));
+    city.dayMeta = city.dayMeta || {};
+    const cur = getDayMeta(dayNum, city);
+    city.dayMeta[key] = {
+      label: cur.label,
+      date: C.cleanStr(dateLabel, 32, cur.date) || cur.date,
+      dow: cur.dow,
+      title: C.cleanStr(title, 80, cur.title) || cur.title,
+      subtitle: C.cleanStr(subtitle, 140, cur.subtitle)
+    };
+    savePortalMeta();
+    saveState();
+    window.TripApp.ui.renderPlanTab();
+  }
+
+  function lockPrivateVault() {
+    if (!confirm("Lock Private Vault & clear cached Sheet URL, PIN, and private trip data from this browser?")) return;
+    const keysToWipe = [C.META_STORAGE_KEY, C.LEGACY_NAINITAL_KEY];
+    portalMeta.cities.forEach((c) => keysToWipe.push(getCityStorageKey(c.id)));
+    keysToWipe.forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
+    portalMeta = loadPortalMeta();
+    state = createDefaultState(C.SHOWCASE_CITY);
+    runtime.lastDbCounts = null;
+    runtime.lastDbQueryResult = null;
+    window.TripApp.uiState.activeDay = 1;
+    window.TripApp.ui.applyThemeMeta();
+    window.TripApp.ui.renderAll();
+    window.TripApp.ui.setSyncBadge("offline", "Public Preview");
+    window.TripApp.ui.showToast("Vault locked — cleared private cache");
+  }
+
+  async function detectLocalBridge() {
+    try {
+      if (location.protocol !== "http:") return false;
+      const res = await fetch("/api/health");
+      if (!res.ok) return false;
+      const data = C.safeJsonParse(await res.text());
+      if (C.isPlainObject(data) && data.ok) {
+        runtime.localBridge = true;
+        runtime.geminiReady = Boolean(data.geminiConfigured);
+        return Boolean(data.sheetConfigured);
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  window.TripApp.db = {
+    APPS_SCRIPT_CODE,
+    runtime,
+    getMeta: () => portalMeta,
+    getState: () => state,
+    setState: (next) => { state = next; },
+    savePortalMeta,
+    hasRemoteBackend,
+    isShowcaseMode,
+    getActiveCity,
+    getCityStorageKey,
+    createDefaultState,
+    sanitizePlace,
+    sanitizeState,
+    loadCityState,
+    getPlaceById,
+    getAllWikiPlaces,
+    getCityDayNumbers,
+    getDayMeta,
+    getActiveDayKey,
+    saveState,
+    pullFromRemoteDB,
+    pushToRemoteDB,
+    enrichSpotViaBackend,
+    runDbQuery,
+    switchCity,
+    createCity,
+    addDayToCity,
+    updateDayMeta,
+    lockPrivateVault,
+    detectLocalBridge
+  };
+})();

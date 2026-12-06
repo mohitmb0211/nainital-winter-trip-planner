@@ -3,15 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://commons.wikimedia.org https://upload.wikimedia.org https://thumb.wikimedia.org; connect-src https://script.google.com https://script.googleusercontent.com; upgrade-insecure-requests;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://commons.wikimedia.org https://upload.wikimedia.org https://thumb.wikimedia.org; connect-src 'self' https://script.google.com https://script.googleusercontent.com;" />
   <meta name="referrer" content="no-referrer" />
-  <title>Trip Planner · Nainital Jan 4–7, 2027</title>
+  <title>Trip Vault · Multi-City IG Travel Planner</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230F766E' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 3 4 8 5-5 5 15H2L8 3z'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
-  <script src="app.js" defer></script>
+  <script src="./js/config.js" defer></script>
+  <script src="./js/db.js" defer></script>
+  <script src="./js/ui.js" defer></script>
+  <script src="./js/main.js" defer></script>
 </head>
 <body class="bg-[#F8FAFC] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100 font-sans antialiased selection:bg-teal-600 selection:text-white transition-colors duration-200">
 
@@ -20,50 +23,50 @@
     <div class="max-w-4xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
       <!-- Brand / Title -->
       <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-9 h-9 rounded-xl brand-bg text-white flex items-center justify-center shrink-0 shadow-sm">
+        <div class="w-9 h-9 rounded-xl brand-gradient text-white flex items-center justify-center shrink-0 shadow-sm">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <h1 id="portalHeaderTitle" class="text-sm sm:text-base font-extrabold tracking-tight truncate">Trip Planner</h1>
-            <span id="cityDateBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-teal-50 text-[#0F766E] dark:bg-teal-950/80 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800">Jan 4–7</span>
+            <h1 id="portalHeaderTitle" class="text-sm sm:text-base font-extrabold tracking-tight truncate">Trip Vault</h1>
+            <span id="cityDateBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold brand-soft brand-text border">Any Dates</span>
           </div>
-          <p id="citySubtitleText" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Nainital · 4 Cousins</p>
+          <p id="citySubtitleText" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Visual Preview · Private DB</p>
         </div>
       </div>
 
       <!-- Right Controls -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <!-- Live Sync Status Pill -->
-        <button type="button" data-action="switch-tab" data-tab="sync" id="syncHeaderPill" title="Open Sync & Access" class="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-teal-500 transition">
+        <!-- Live Vault / DB Status Pill -->
+        <button type="button" data-action="switch-tab" data-tab="sync" id="syncHeaderPill" title="Open Vault & Multi-DB Sync" class="h-9 px-2.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-teal-500 transition">
           <span id="syncDot" class="w-2 h-2 rounded-full bg-teal-500"></span>
-          <span id="syncLabel" class="hidden sm:inline">Offline Ready</span>
+          <span id="syncLabel" class="hidden sm:inline">Public Preview</span>
         </button>
 
-        <!-- Active Cousin Switcher -->
+        <!-- Active Profile Switcher -->
         <div class="relative">
-          <button type="button" data-action="toggle-cousin-menu" id="cousinSwitcherBtn" class="h-9 px-2.5 rounded-xl bg-teal-50 dark:bg-teal-950/70 border border-teal-200 dark:border-teal-800 text-[#0F766E] dark:text-teal-300 flex items-center gap-1.5 text-xs font-bold">
-            <span id="activeCousinAvatar" class="w-5 h-5 rounded-full brand-bg text-white text-[10px] flex items-center justify-center font-mono">C</span>
-            <span id="activeCousinName" class="max-w-[68px] truncate">Cousin 1</span>
+          <button type="button" data-action="toggle-cousin-menu" id="cousinSwitcherBtn" class="h-9 px-2.5 rounded-full brand-soft border brand-text flex items-center gap-1.5 text-xs font-bold">
+            <span id="activeCousinAvatar" class="w-5 h-5 rounded-full brand-bg text-white text-[10px] flex items-center justify-center font-mono">T</span>
+            <span id="activeCousinName" class="max-w-[68px] truncate">Traveler 1</span>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div id="cousinMenu" class="hidden absolute right-0 mt-1.5 w-52 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 shadow-xl p-1.5 z-50">
             <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Active Profile</div>
             <div id="cousinMenuList" class="space-y-1"></div>
-            <button type="button" data-action="rename-cousin" class="mt-1 w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5">
+            <button type="button" data-action="rename-cousin" class="mt-1 w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold brand-text hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-              Rename Current Profile
+              Rename Profile
             </button>
           </div>
         </div>
 
-        <!-- Quick Calls Button -->
-        <button type="button" data-action="open-quick-calls" aria-label="Quick Calls" title="Emergency & Booking Calls" class="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+        <!-- Quick Calls Button (from Sheet DB) -->
+        <button type="button" data-action="open-quick-calls" aria-label="Quick Calls" title="Trip Contacts (from Private DB)" class="w-9 h-9 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
         </button>
 
         <!-- Dark Mode Toggle -->
-        <button type="button" data-action="toggle-dark-mode" aria-label="Toggle Dark Mode" title="Toggle Theme" class="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+        <button type="button" data-action="toggle-dark-mode" aria-label="Toggle Dark Mode" title="Toggle Theme" class="w-9 h-9 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
           <svg id="themeIconSun" class="hidden dark:block" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
           <svg id="themeIconMoon" class="block dark:hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
         </button>
@@ -78,7 +81,7 @@
 
   <!-- INSTAGRAM-STYLE CITY STORIES BAR -->
   <div class="border-b border-slate-200/70 dark:border-slate-800/80 bg-white/60 dark:bg-[#111827]/50 backdrop-blur-sm">
-    <div id="cityStoriesBar" class="max-w-4xl mx-auto px-3 sm:px-5 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar"></div>
+    <div id="cityStoriesBar" class="max-w-4xl mx-auto px-3 sm:px-5 py-2.5 flex items-center gap-3 overflow-x-auto no-scrollbar"></div>
   </div>
 
   <!-- MAIN CONTENT AREA -->
@@ -90,7 +93,7 @@
     <section id="tab-sync" class="hidden space-y-4"></section>
   </main>
 
-  <!-- FLOATING "+ ADD SPOT (AI)" QUICK BUTTON FOR NOVICE USERS -->
+  <!-- FLOATING "+ ADD SPOT (AI)" QUICK BUTTON -->
   <button type="button" data-action="open-add-spot" title="Add Spot or Cafe with AI" class="fab-add h-12 px-4 rounded-full brand-gradient text-white text-xs font-extrabold flex items-center gap-2 hover:scale-105 active:scale-95 transition">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
     <span>Add Spot</span>
@@ -105,7 +108,7 @@
   <div id="detailModal" data-close-overlay="detailModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="w-full sm:max-w-lg max-h-[90vh] bg-white dark:bg-[#111827] rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-fade-up">
       <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
-        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Verified Place Intel</span>
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Spot Intel</span>
         <button type="button" data-action="close-modal" data-modal="detailModal" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
@@ -127,7 +130,7 @@
         </button>
       </div>
       <div class="p-3 sm:p-4 border-b border-slate-100 dark:border-slate-800 space-y-2.5 shrink-0">
-        <input id="swapSearchInput" data-input-action="swap-search" type="text" placeholder="Search verified places, cafes, treks..." class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:border-[#0F766E]" />
+        <input id="swapSearchInput" data-input-action="swap-search" type="text" placeholder="Search places, cafes, treks..." class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:border-[#0F766E]" />
         <div id="swapCatChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
       </div>
       <div id="swapModalList" class="p-3 sm:p-4 overflow-y-auto space-y-2.5"></div>
@@ -140,7 +143,7 @@
       <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
         <div>
           <h3 class="text-sm font-extrabold">Add Spot or Cafe</h3>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400">Paste a Google Maps link or name — AI formats it cleanly</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Paste a Google Maps link or name — AI formats it into DB schema</p>
         </div>
         <button type="button" data-action="close-modal" data-modal="addSpotModal" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -150,39 +153,77 @@
     </div>
   </div>
 
-  <!-- ADD NEW CITY MODULE MODAL -->
+  <!-- ADD NEW CITY MODULE MODAL (ARBITRARY DATES) -->
   <div id="addCityModal" data-close-overlay="addCityModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="w-full sm:max-w-lg max-h-[88vh] bg-white dark:bg-[#111827] rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-fade-up">
+    <div class="w-full sm:max-w-lg max-h-[90vh] bg-white dark:bg-[#111827] rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-fade-up">
       <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
         <div>
-          <h3 class="text-sm font-extrabold">Add New City Module</h3>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400">Creates a new city tab inside your Trip Planner Sheet</p>
+          <h3 class="text-sm font-extrabold">Create New City Trip</h3>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Supports any destination & custom date range in Sheet DB</p>
         </div>
         <button type="button" data-action="close-modal" data-modal="addCityModal" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
-      <form data-submit-action="create-city" class="p-4 sm:p-5 space-y-3">
+      <form data-submit-action="create-city" class="p-4 sm:p-5 space-y-3 text-xs">
         <div>
-          <label class="text-[11px] font-bold uppercase text-slate-400">City Name</label>
-          <input id="newCityName" type="text" maxlength="32" required placeholder="e.g. Manali, Rishikesh, Mussoorie" class="mt-1 w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+          <label class="text-[10px] font-bold uppercase text-slate-400">City / Destination *</label>
+          <input id="newCityName" type="text" maxlength="32" required placeholder="e.g. Bali, Goa, Manali, Tokyo" class="mt-1 w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-slate-400">Start Date</label>
+            <input id="newCityStartDate" type="date" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-slate-400">End Date</label>
+            <input id="newCityEndDate" type="date" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" />
+          </div>
         </div>
         <div>
-          <label class="text-[11px] font-bold uppercase text-slate-400">Trip Dates / Label</label>
-          <input id="newCityDates" type="text" maxlength="28" required placeholder="e.g. Feb 12–15" class="mt-1 w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+          <label class="text-[10px] font-bold uppercase text-slate-400">Custom Label (Optional)</label>
+          <input id="newCityDates" type="text" maxlength="28" placeholder="e.g. Summer Break (or leave blank for auto dates)" class="mt-1 w-full h-10 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
         </div>
-        <button type="submit" class="w-full h-11 rounded-xl brand-bg text-white text-xs font-extrabold">Create City Module</button>
+        <button type="submit" class="w-full h-11 rounded-xl brand-bg text-white text-xs font-extrabold">Create Trip in Multi-DB</button>
       </form>
     </div>
   </div>
 
-  <!-- QUICK CALLS DIRECTORY MODAL -->
+  <!-- EDIT DAY SCHEDULE MODAL -->
+  <div id="editDayModal" data-close-overlay="editDayModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-lg max-h-[88vh] bg-white dark:bg-[#111827] rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-fade-up">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <h3 class="text-sm font-extrabold">Customize Day Date & Title</h3>
+        <button type="button" data-action="close-modal" data-modal="editDayModal" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <form data-submit-action="edit-day" class="p-4 sm:p-5 space-y-3 text-xs">
+        <input id="editDayNumInput" type="hidden" value="1" />
+        <div>
+          <label class="text-[10px] font-bold uppercase text-slate-400">Date Label</label>
+          <input id="editDayDateInput" type="text" maxlength="32" required class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold" />
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-slate-400">Day Title</label>
+          <input id="editDayTitleInput" type="text" maxlength="80" required class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold" />
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-slate-400">Subtitle / Vibe</label>
+          <input id="editDaySubInput" type="text" maxlength="140" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+        </div>
+        <button type="submit" class="w-full h-11 rounded-xl brand-bg text-white text-xs font-extrabold">Save Day Details</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- QUICK CALLS DIRECTORY MODAL (HYDRATED FROM PRIVATE DB) -->
   <div id="callsModal" data-close-overlay="callsModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="w-full sm:max-w-lg max-h-[88vh] bg-white dark:bg-[#111827] rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-fade-up">
       <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
         <div>
-          <h3 class="text-sm font-extrabold">1-Tap Quick Calls</h3>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400">Emergency, cabs, fuel & pre-booking numbers</p>
+          <h3 class="text-sm font-extrabold">Trip Contacts</h3>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Loaded securely from your Private Sheet DB</p>
         </div>
         <button type="button" data-action="close-modal" data-modal="callsModal" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
