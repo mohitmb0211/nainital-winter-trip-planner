@@ -122,10 +122,12 @@ async function runBatchWrite(ops) {
 }
 
 async function handlePull(cityId) {
-  const [citiesRaw, themeRows, schemaRows, placesRows, itinRows, notesRows, budgetRows, packRows] = await Promise.all([
+  const [citiesRaw, themeRows, schemaRows, profilesRows, activityRows, placesRows, itinRows, notesRows, budgetRows, packRows] = await Promise.all([
     readSheetTable("_Cities"),
     readSheetTable("_Theme"),
     readSheetTable("_Schema"),
+    readSheetTable("_Profiles", cityId),
+    readSheetTable("_Activity", cityId),
     readSheetTable("_Places", cityId),
     readSheetTable("_Itinerary", cityId),
     readSheetTable("_Notes", cityId),
@@ -167,6 +169,7 @@ async function handlePull(cityId) {
       dur: Number(s.dur) || 60, cost: Number(s.cost) || 0, tip: String(s.tip || "")
     };
     if (sm.by) stopObj.by = String(sm.by);
+    if (sm.byId) stopObj.byId = String(sm.byId);
     if (sm.fromName) stopObj.fromName = String(sm.fromName);
     if (sm.changedAt) stopObj.changedAt = String(sm.changedAt);
     if (sm.mergedCount && Number(sm.mergedCount) > 1) stopObj.mergedCount = Number(sm.mergedCount);
@@ -185,8 +188,35 @@ async function handlePull(cityId) {
     photo_url: String(p.photo_url || ""), extra: p.extra_json && typeof p.extra_json === "object" ? p.extra_json : {}
   }));
 
-  const counts = { places: customPlaces.length, stops: itinRows.length, notes: notesRows.length, budget: budgetRows.length, packing: packRows.length };
+  profilesRows.sort((a, b) => (Number(a.slot_order) || 0) - (Number(b.slot_order) || 0));
+  const profiles = profilesRows.filter((r) => r.profile_id && r.name).slice(0, 4).map((r, idx) => ({
+    id: String(r.profile_id || `p${idx + 1}`),
+    slot: idx,
+    name: String(r.name),
+    aliases: Array.isArray(r.aliases_json) ? r.aliases_json.map(String) : [],
+    updatedAt: Number(r.updated_at) || 0
+  }));
+  const parsedActivity = activityRows.filter((a) => a.who && a.action).map((a) => ({
+    id: String(a.id || ""),
+    profileId: String(a.profile_id || ""),
+    who: String(a.who || ""),
+    action: String(a.action || ""),
+    dayKey: String(a.day_key || ""),
+    fromName: String(a.from_name || ""),
+    toName: String(a.to_name || ""),
+    detail: String(a.detail || ""),
+    clock: String(a.clock || ""),
+    ts: Number(a.ts) || 0
+  })).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 60);
+
+  const counts = {
+    places: customPlaces.length, stops: itinRows.length, notes: notesRows.length,
+    budget: budgetRows.length, packing: packRows.length,
+    profiles: profiles.length, activity: parsedActivity.length
+  };
   const hasAny = Object.values(counts).some((n) => n > 0);
+  const resolvedCousins = profiles.length === 4 ? profiles.map((p) => p.name) : ((cityRow && cityRow.cousins) || ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"]);
+  const resolvedActivity = parsedActivity.length ? parsedActivity : ((cityRow && Array.isArray(cityRow.activity)) ? cityRow.activity : []);
 
   return {
     ok: true,
@@ -198,13 +228,14 @@ async function handlePull(cityId) {
     counts,
     state: hasAny ? {
       updatedAt: cityRow ? cityRow.updatedAt : Date.now(),
-      cousins: (cityRow && cityRow.cousins) || ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
+      cousins: resolvedCousins,
+      profiles: profiles.length === 4 ? profiles : undefined,
       day3Mode: (cityRow && cityRow.day3Mode) || "clear",
       quickCalls: (cityRow && cityRow.quickCalls) || [],
       customPlaces,
       days,
       votes,
-      activity: (cityRow && Array.isArray(cityRow.activity)) ? cityRow.activity : [],
+      activity: resolvedActivity,
       notes: notesRows.map((n) => ({
         id: String(n.id || ""), author: String(n.author || "Traveler"), tag: String(n.tag || "Idea"),
         scope: String(n.scope || "All Days"), text: String(n.text || ""),
@@ -230,8 +261,10 @@ async function handleSave(body) {
   const ops = [];
 
   // Read existing tables to preserve other cities' partitions cleanly
-  const [citiesAll, placesAll, itinAll, notesAll, budgetAll, packAll, themeAll] = await Promise.all([
+  const [citiesAll, profilesAll, activityAll, placesAll, itinAll, notesAll, budgetAll, packAll, themeAll] = await Promise.all([
     readSheetTable("_Cities"),
+    readSheetTable("_Profiles"),
+    readSheetTable("_Activity"),
     readSheetTable("_Places"),
     readSheetTable("_Itinerary"),
     readSheetTable("_Notes"),
@@ -281,6 +314,7 @@ async function handleSave(body) {
       const v = (st.votes && st.votes[s.uid]) || {};
       const meta = {};
       if (s.by) meta.by = s.by;
+      if (s.byId) meta.byId = s.byId;
       if (s.fromName) meta.fromName = s.fromName;
       if (s.changedAt) meta.changedAt = s.changedAt;
       if (s.mergedCount > 1) meta.mergedCount = s.mergedCount;
@@ -309,11 +343,35 @@ async function handleSave(body) {
   const kData = [kHeaders, ...[...packAll.filter((r) => String(r.city_id).toLowerCase() !== cityId), ...newPack].map((r) => kHeaders.map((h) => r[h] ?? ""))];
   ops.push({ op: "clear", range: "_Packing!A1:E500" }, { op: "write", range: `_Packing!A1:E${kData.length}`, data: kData });
 
+  // Normalized _Profiles & _Activity tables
+  const prHeaders = ["city_id", "profile_id", "slot_order", "name", "aliases_json", "updated_at"];
+  const srcProfiles = Array.isArray(st.profiles) && st.profiles.length === 4
+    ? st.profiles
+    : (st.cousins || ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"]).map((nm, i) => ({ id: `p${i + 1}`, slot: i, name: nm, aliases: [] }));
+  const newProfiles = srcProfiles.map((p, i) => ({
+    city_id: cityId,
+    profile_id: p.id || `p${i + 1}`,
+    slot_order: i + 1,
+    name: p.name || `Cousin ${i + 1}`,
+    aliases_json: Array.isArray(p.aliases) ? p.aliases : [],
+    updated_at: st.updatedAt || Date.now()
+  }));
+  const prData = [prHeaders, ...[...profilesAll.filter((r) => String(r.city_id).toLowerCase() !== cityId), ...newProfiles].map((r) => prHeaders.map((h) => h.endsWith("_json") ? JSON.stringify(r[h] || []) : (r[h] ?? "")))];
+  ops.push({ op: "clear", range: "_Profiles!A1:F100" }, { op: "write", range: `_Profiles!A1:F${prData.length}`, data: prData });
+
+  const actHeaders = ["city_id", "id", "profile_id", "who", "action", "day_key", "from_name", "to_name", "detail", "clock", "ts"];
+  const newActivity = (st.activity || []).slice(0, 60).map((a) => ({
+    city_id: cityId, id: a.id || "", profile_id: a.profileId || "", who: a.who || "", action: a.action || "",
+    day_key: a.dayKey || "", from_name: a.fromName || "", to_name: a.toName || "", detail: a.detail || "", clock: a.clock || "", ts: a.ts || 0
+  }));
+  const actData = [actHeaders, ...[...activityAll.filter((r) => String(r.city_id).toLowerCase() !== cityId), ...newActivity].map((r) => actHeaders.map((h) => r[h] ?? ""))];
+  ops.push({ op: "clear", range: "_Activity!A1:K500" }, { op: "write", range: `_Activity!A1:K${actData.length}`, data: actData });
+
   await runBatchWrite(ops);
   return {
     ok: true,
     city_id: cityId,
-    counts: { places: curCityPlacesMap.size, stops: newItin.length, notes: newNotes.length, budget: newBud.length, packing: newPack.length }
+    counts: { places: curCityPlacesMap.size, stops: newItin.length, notes: newNotes.length, budget: newBud.length, packing: newPack.length, profiles: newProfiles.length, activity: newActivity.length }
   };
 }
 

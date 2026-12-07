@@ -806,6 +806,7 @@
     const movedPlace = D.getPlaceById(arr[idx].placeId);
     const cousin = getActiveCousin();
     arr[idx].by = cousin;
+    arr[idx].byId = D.getActiveProfileId();
     arr[idx].changedAt = shortNowClock();
     [arr[idx], arr[target]] = [arr[target], arr[idx]];
     D.recordActivity({ who: cousin, action: "reordered", dayKey, toName: movedPlace ? movedPlace.name : "stop", detail: delta < 0 ? "moved earlier" : "moved later" });
@@ -1064,6 +1065,7 @@
     const { dayKey, index } = uiState.swapContext;
     const suggestedDur = T.estimateSuggestedDuration(p);
     const cousin = getActiveCousin();
+    const cousinId = D.getActiveProfileId();
     const nowClk = shortNowClock();
     let defaultToast = "";
     if (index !== null && st.days[dayKey][index]) {
@@ -1072,16 +1074,16 @@
       const prevName = oldPlace ? oldPlace.name : old.placeId;
       st.days[dayKey][index] = {
         uid: old.uid, placeId: p.id, time: old.time, dur: suggestedDur, cost: p.cost,
-        tip: p.notes || p.famous, by: cousin, fromName: prevName !== p.name ? prevName : (old.fromName || ""), changedAt: nowClk
+        tip: p.notes || p.famous, by: cousin, byId: cousinId, fromName: prevName !== p.name ? prevName : (old.fromName || ""), changedAt: nowClk
       };
-      D.recordActivity({ who: cousin, action: "swapped", dayKey, fromName: prevName, toName: p.name });
+      D.recordActivity({ who: cousin, profileId: cousinId, action: "swapped", dayKey, fromName: prevName, toName: p.name });
       defaultToast = `${cousin} swapped ${prevName} → ${p.name} (~${T.formatDuration(suggestedDur)})`;
     } else {
       st.days[dayKey].push({
         uid: "stop_" + Date.now(), placeId: p.id, time: "Flexible", dur: suggestedDur,
-        cost: p.cost, tip: p.notes || p.famous, by: cousin, changedAt: nowClk
+        cost: p.cost, tip: p.notes || p.famous, by: cousin, byId: cousinId, changedAt: nowClk
       });
-      D.recordActivity({ who: cousin, action: "added", dayKey, toName: p.name });
+      D.recordActivity({ who: cousin, profileId: cousinId, action: "added", dayKey, toName: p.name });
       defaultToast = `${cousin} added ${p.name} (~${T.formatDuration(suggestedDur)})`;
     }
     const mergedCount = applyConsecutiveMerge(dayKey, p.name);
@@ -1180,8 +1182,9 @@
     const lastPlace = st.days[dk].length ? D.getPlaceById(st.days[dk][st.days[dk].length - 1].placeId) : null;
     const leg = lastPlace ? T.estimateTravel(lastPlace, p) : null;
     const cousin = getActiveCousin();
-    st.days[dk].push({ uid: "wiki_" + Date.now(), placeId: p.id, time: "Flexible", dur: T.estimateSuggestedDuration(p), cost: p.cost, tip: p.notes || p.famous, by: cousin, changedAt: shortNowClock() });
-    D.recordActivity({ who: cousin, action: "added", dayKey: dk, toName: p.name });
+    const cousinId = D.getActiveProfileId();
+    st.days[dk].push({ uid: "wiki_" + Date.now(), placeId: p.id, time: "Flexible", dur: T.estimateSuggestedDuration(p), cost: p.cost, tip: p.notes || p.famous, by: cousin, byId: cousinId, changedAt: shortNowClock() });
+    D.recordActivity({ who: cousin, profileId: cousinId, action: "added", dayKey: dk, toName: p.name });
     const mergedCount = applyConsecutiveMerge(dk, p.name);
     D.saveState();
     if (!mergedCount) {
@@ -1454,9 +1457,10 @@
     if (addDay && addDay.checked) {
       const dk = D.getActiveDayKey(uiState.activeDay);
       const cousin = getActiveCousin();
+      const cousinId = D.getActiveProfileId();
       if (!st.days[dk]) st.days[dk] = [];
-      st.days[dk].push({ uid: "cust_" + Date.now(), placeId: spot.id, time: "Flexible", dur: T.estimateSuggestedDuration(spot), cost: spot.cost, tip: spot.notes || spot.famous, by: cousin, changedAt: shortNowClock() });
-      D.recordActivity({ who: cousin, action: "added", dayKey: dk, toName: spot.name });
+      st.days[dk].push({ uid: "cust_" + Date.now(), placeId: spot.id, time: "Flexible", dur: T.estimateSuggestedDuration(spot), cost: spot.cost, tip: spot.notes || spot.famous, by: cousin, byId: cousinId, changedAt: shortNowClock() });
+      D.recordActivity({ who: cousin, profileId: cousinId, action: "added", dayKey: dk, toName: spot.name });
       applyConsecutiveMerge(dk, spot.name);
     }
     D.saveState();
@@ -1713,8 +1717,8 @@
     const city = D.getActiveCity();
     const counts = D.runtime.lastDbCounts;
     const countsLine = counts
-      ? `${counts.places || 0} places · ${counts.stops || 0} stops · ${counts.notes || 0} notes · ${counts.budget || 0} budget · ${counts.packing || 0} tasks`
-      : `${D.getAllWikiPlaces().length} places · ${(st.notes || []).length} notes · ${(st.budget || []).length} budget`;
+      ? `${counts.places || 0} places · ${counts.stops || 0} stops · ${counts.profiles || 4} profiles · ${counts.activity || 0} logs · ${counts.notes || 0} notes`
+      : `${D.getAllWikiPlaces().length} places · ${(st.profiles || []).length || 4} profiles · ${(st.activity || []).length} logs`;
 
     const presets = [
       { id: "alpine", label: "Alpine Teal" },
@@ -1777,6 +1781,8 @@
           </div>
           <div class="flex gap-2">
             <select id="dbQueryTable" class="flex-1 h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs font-bold">
+              <option value="_Profiles">_Profiles (WHERE city_id = "${C.esc(city.id)}")</option>
+              <option value="_Activity">_Activity (WHERE city_id = "${C.esc(city.id)}")</option>
               <option value="_Notes">_Notes (WHERE city_id = "${C.esc(city.id)}")</option>
               <option value="_Places">_Places (WHERE city_id = "${C.esc(city.id)}")</option>
               <option value="_Itinerary">_Itinerary (WHERE city_id = "${C.esc(city.id)}")</option>

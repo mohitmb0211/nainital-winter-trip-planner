@@ -205,16 +205,46 @@ function buildStateFromDB_(ss, cityId, citiesList) {
   for (var i = 0; i < citiesList.length; i++) {
     if (citiesList[i].id === cityId) { cityRow = citiesList[i]; break; }
   }
+  var profilesQ = readTableObjects_(ss, "_Profiles", cityId);
+  var activityQ = readTableObjects_(ss, "_Activity", cityId);
   var placesQ = readTableObjects_(ss, "_Places", cityId);
   var itinQ = readTableObjects_(ss, "_Itinerary", cityId);
   var notesQ = readTableObjects_(ss, "_Notes", cityId);
   var budgetQ = readTableObjects_(ss, "_Budget", cityId);
   var packQ = readTableObjects_(ss, "_Packing", cityId);
 
-  var counts = { places: placesQ.rows.length, stops: itinQ.rows.length, notes: notesQ.rows.length, budget: budgetQ.rows.length, packing: packQ.rows.length };
-  if (counts.stops + counts.notes + counts.budget + counts.packing + counts.places === 0) {
+  var counts = {
+    places: placesQ.rows.length, stops: itinQ.rows.length, notes: notesQ.rows.length,
+    budget: budgetQ.rows.length, packing: packQ.rows.length,
+    profiles: profilesQ.rows.length, activity: activityQ.rows.length
+  };
+  if (counts.stops + counts.notes + counts.budget + counts.packing + counts.places + counts.profiles + counts.activity === 0) {
     return { state: null, counts: counts };
   }
+
+  profilesQ.rows.sort(function (a, b) { return (Number(a.slot_order) || 0) - (Number(b.slot_order) || 0); });
+  var parsedProfiles = profilesQ.rows.filter(function (pr) { return pr.profile_id && pr.name; }).slice(0, 4).map(function (pr, idx) {
+    return {
+      id: String(pr.profile_id || ("p" + (idx + 1))),
+      slot: idx,
+      name: String(pr.name),
+      aliases: Array.isArray(pr.aliases_json) ? pr.aliases_json : []
+    };
+  });
+  var parsedActivity = activityQ.rows.filter(function (a) { return a.who && a.action; }).map(function (a) {
+    return {
+      id: String(a.id || ""),
+      profileId: String(a.profile_id || ""),
+      who: String(a.who || ""),
+      action: String(a.action || ""),
+      dayKey: String(a.day_key || ""),
+      fromName: String(a.from_name || ""),
+      toName: String(a.to_name || ""),
+      detail: String(a.detail || ""),
+      clock: String(a.clock || ""),
+      ts: Number(a.ts) || 0
+    };
+  }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); }).slice(0, 60);
 
   var days = {};
   var votes = {};
@@ -234,6 +264,7 @@ function buildStateFromDB_(ss, cityId, citiesList) {
       tip: String(s.tip || "")
     };
     if (sm.by) stopObj.by = String(sm.by);
+    if (sm.byId) stopObj.byId = String(sm.byId);
     if (sm.fromName) stopObj.fromName = String(sm.fromName);
     if (sm.changedAt) stopObj.changedAt = String(sm.changedAt);
     if (sm.mergedCount && Number(sm.mergedCount) > 1) stopObj.mergedCount = Number(sm.mergedCount);
@@ -258,13 +289,14 @@ function buildStateFromDB_(ss, cityId, citiesList) {
     counts: counts,
     state: {
       updatedAt: (cityRow && cityRow.updated_at) || Date.now(),
-      cousins: (cityRow && cityRow.cousins) || ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
+      cousins: parsedProfiles.length === 4 ? parsedProfiles.map(function (p) { return p.name; }) : ((cityRow && cityRow.cousins) || ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"]),
+      profiles: parsedProfiles.length === 4 ? parsedProfiles : null,
       day3Mode: (cityRow && cityRow.day3_mode) || "clear",
       quickCalls: (cityRow && cityRow.quickCalls) || [],
       customPlaces: places,
       days: days,
       votes: votes,
-      activity: (cityRow && Array.isArray(cityRow.activity)) ? cityRow.activity : [],
+      activity: parsedActivity.length ? parsedActivity : ((cityRow && Array.isArray(cityRow.activity)) ? cityRow.activity : []),
       notes: notesQ.rows.map(function (n) {
         return {
           id: String(n.id || ""), author: String(n.author || "Traveler"), tag: String(n.tag || "Idea"),
@@ -404,6 +436,7 @@ function doPost(e) {
           var v = (st.votes && st.votes[s.uid]) || {};
           var stopMeta = {};
           if (s.by) stopMeta.by = s.by;
+          if (s.byId) stopMeta.byId = s.byId;
           if (s.fromName) stopMeta.fromName = s.fromName;
           if (s.changedAt) stopMeta.changedAt = s.changedAt;
           if (s.mergedCount > 1) stopMeta.mergedCount = s.mergedCount;
@@ -416,6 +449,13 @@ function doPost(e) {
       }));
       writePartitionedTable_(ss, "_Budget", ["city_id", "id", "category", "total", "paidBy", "settled", "note"], cityId, st.budget || []);
       writePartitionedTable_(ss, "_Packing", ["city_id", "id", "cat", "text", "done"], cityId, st.packing || []);
+      var profList = Array.isArray(st.profiles) && st.profiles.length === 4 ? st.profiles : (st.cousins || ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"]).map(function (nm, pi2) { return { id: "p" + (pi2 + 1), slot: pi2, name: nm, aliases: [] }; });
+      writePartitionedTable_(ss, "_Profiles", ["city_id", "profile_id", "slot_order", "name", "aliases_json", "updated_at"], cityId, profList.map(function (pr, idx2) {
+        return { profile_id: pr.id || ("p" + (idx2 + 1)), slot_order: idx2 + 1, name: pr.name || ("Cousin " + (idx2 + 1)), aliases_json: pr.aliases || [], updated_at: st.updatedAt || nowMs };
+      }));
+      writePartitionedTable_(ss, "_Activity", ["city_id", "id", "profile_id", "who", "action", "day_key", "from_name", "to_name", "detail", "clock", "ts"], cityId, (st.activity || []).slice(0, 60).map(function (a) {
+        return { id: a.id || "", profile_id: a.profileId || "", who: a.who || "", action: a.action || "", day_key: a.dayKey || "", from_name: a.fromName || "", to_name: a.toName || "", detail: a.detail || "", clock: a.clock || "", ts: a.ts || nowMs };
+      }));
     }
     var updated = buildStateFromDB_(ss, cityId, readCities_(ss));
     return jsonOut_({ ok: true, db_mode: "relational", city_id: cityId, cities: readCities_(ss), counts: updated.counts });
@@ -507,6 +547,7 @@ function doPost(e) {
         if (!who || !action) continue;
         out.activity.push({
           id: C.cleanStr(a.id, 48, `act_${out.activity.length}`),
+          profileId: C.cleanStr(a.profileId, 16, ""),
           who,
           action,
           dayKey: C.cleanStr(a.dayKey, 16, "1"),
@@ -519,6 +560,7 @@ function doPost(e) {
       }
     }
 
+    reconcileProfilesAndAliases(out);
     return out;
   }
 
@@ -559,6 +601,7 @@ function doPost(e) {
         if (!who || !action) continue;
         out.activity.push({
           id: C.cleanStr(a.id, 48, `act_${out.activity.length}`),
+          profileId: C.cleanStr(a.profileId, 16, ""),
           who,
           action,
           dayKey: C.cleanStr(a.dayKey, 16, "1"),
@@ -571,6 +614,7 @@ function doPost(e) {
       }
     }
 
+    reconcileProfilesAndAliases(out);
     return out;
   }
 
@@ -597,6 +641,7 @@ function doPost(e) {
         if (!who || !action) continue;
         out.activity.push({
           id: C.cleanStr(a.id, 48, `act_${out.activity.length}`),
+          profileId: C.cleanStr(a.profileId, 16, ""),
           who,
           action,
           dayKey: C.cleanStr(a.dayKey, 16, "1"),
@@ -609,6 +654,7 @@ function doPost(e) {
       }
     }
 
+    reconcileProfilesAndAliases(out);
     return out;
   }
 
@@ -703,6 +749,7 @@ function doPost(e) {
       return {
         updatedAt: 0,
         cousins: cloned.cousins.slice(),
+        profiles: defaultProfilesFromCousins(cloned.cousins),
         activeCousinIdx: 0,
         day3Mode: cloned.day3Mode || "clear",
         quickCalls: JSON.parse(JSON.stringify(D0.QUICK_CALLS || [])),
@@ -720,6 +767,7 @@ function doPost(e) {
     return {
       updatedAt: 0,
       cousins: ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"],
+      profiles: defaultProfilesFromCousins(["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"]),
       activeCousinIdx: 0,
       day3Mode: "clear",
       quickCalls: [],
@@ -771,6 +819,56 @@ function doPost(e) {
     };
   }
 
+  function defaultProfilesFromCousins(cousins) {
+    const src = Array.isArray(cousins) && cousins.length === 4 ? cousins : ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"];
+    return src.map((name, i) => ({
+      id: `p${i + 1}`,
+      slot: i,
+      name: C.cleanStr(name, 24, `Cousin ${i + 1}`) || `Cousin ${i + 1}`,
+      aliases: []
+    }));
+  }
+
+  function reconcileProfilesAndAliases(st) {
+    if (!st || !Array.isArray(st.profiles) || st.profiles.length !== 4) {
+      st.profiles = defaultProfilesFromCousins(st && st.cousins);
+    }
+    st.cousins = st.profiles.map((p) => p.name);
+    const idMap = Object.create(null);
+    const aliasMap = Object.create(null);
+    for (const p of st.profiles) {
+      idMap[p.id] = p.name;
+      aliasMap[p.name.toLowerCase()] = p.name;
+      for (const al of (p.aliases || [])) {
+        if (al) aliasMap[String(al).toLowerCase()] = p.name;
+      }
+    }
+    const resolveName = (nm, pid) => {
+      if (pid && idMap[pid]) return idMap[pid];
+      if (!nm) return "";
+      return aliasMap[String(nm).toLowerCase()] || nm;
+    };
+    Object.values(st.days || {}).forEach((stops) => {
+      (stops || []).forEach((s) => {
+        if (s.by || s.byId) s.by = resolveName(s.by, s.byId);
+      });
+    });
+    Object.values(st.votes || {}).forEach((v) => {
+      if (Array.isArray(v.up)) v.up = [...new Set(v.up.map((x) => resolveName(x)).filter(Boolean))];
+      if (Array.isArray(v.down)) v.down = [...new Set(v.down.map((x) => resolveName(x)).filter(Boolean))];
+    });
+    (st.notes || []).forEach((n) => {
+      if (n.author) n.author = resolveName(n.author);
+      if (Array.isArray(n.likes)) n.likes = [...new Set(n.likes.map((x) => resolveName(x)).filter(Boolean))];
+    });
+    (st.budget || []).forEach((b) => {
+      if (b.paidBy) b.paidBy = resolveName(b.paidBy);
+    });
+    (st.activity || []).forEach((a) => {
+      a.who = resolveName(a.who, a.profileId);
+    });
+  }
+
   function sanitizeState(raw, fallback) {
     const cityObj = getActiveCity();
     const def = fallback || createDefaultState(cityObj);
@@ -779,6 +877,7 @@ function doPost(e) {
     const out = {
       updatedAt: C.parseTs(raw.updatedAt),
       cousins: def.cousins.slice(),
+      profiles: defaultProfilesFromCousins(def.cousins),
       activeCousinIdx: C.cleanInt(raw.activeCousinIdx, 0, 3, def.activeCousinIdx),
       day3Mode: raw.day3Mode === "snow" ? "snow" : "clear",
       quickCalls: sanitizeQuickCalls(raw.quickCalls || def.quickCalls),
@@ -791,8 +890,17 @@ function doPost(e) {
       activity: []
     };
 
-    if (Array.isArray(raw.cousins) && raw.cousins.length === 4) {
+    if (Array.isArray(raw.profiles) && raw.profiles.length === 4) {
+      out.profiles = raw.profiles.map((pr, i) => {
+        const pname = C.cleanStr(pr && pr.name, 24, def.cousins[i]) || def.cousins[i];
+        const pid = C.cleanStr(pr && pr.id, 16, `p${i + 1}`) || `p${i + 1}`;
+        const aliases = Array.isArray(pr && pr.aliases) ? [...new Set(pr.aliases.slice(0, 12).map((a) => C.cleanStr(a, 24, "")).filter((a) => a && a !== pname))] : [];
+        return { id: pid, slot: i, name: pname, aliases };
+      });
+      out.cousins = out.profiles.map((p) => p.name);
+    } else if (Array.isArray(raw.cousins) && raw.cousins.length === 4) {
       out.cousins = raw.cousins.map((c, i) => C.cleanStr(c, 24, def.cousins[i]) || def.cousins[i]);
+      out.profiles = defaultProfilesFromCousins(out.cousins);
     }
 
     const placeMap = Object.create(null);
@@ -829,9 +937,11 @@ function doPost(e) {
         const mc = C.cleanInt(s.mergedCount, 1, 20, 1);
         if (mc > 1) cleanStop.mergedCount = mc;
         const sBy = C.cleanStr(s.by, 24, "");
+        const sById = C.cleanStr(s.byId, 16, "");
         const sFrom = C.cleanStr(s.fromName, 64, "");
         const sAt = C.cleanStr(s.changedAt, 24, "");
         if (sBy) cleanStop.by = sBy;
+        if (sById) cleanStop.byId = sById;
         if (sFrom) cleanStop.fromName = sFrom;
         if (sAt) cleanStop.changedAt = sAt;
         cleanStops.push(cleanStop);
@@ -917,6 +1027,7 @@ function doPost(e) {
         if (!who || !action) continue;
         out.activity.push({
           id: C.cleanStr(a.id, 48, `act_${out.activity.length}`),
+          profileId: C.cleanStr(a.profileId, 16, ""),
           who,
           action,
           dayKey: C.cleanStr(a.dayKey, 16, "1"),
@@ -929,6 +1040,7 @@ function doPost(e) {
       }
     }
 
+    reconcileProfilesAndAliases(out);
     return out;
   }
 
@@ -1208,6 +1320,8 @@ function doPost(e) {
     const url = C.cleanStr(portalMeta.sheetUrl, 300, "");
     if (!useLocal && !C.isValidAppsScriptUrl(url)) {
       const localRows = table === "_Notes" ? state.notes
+        : table === "_Profiles" ? (state.profiles || [])
+        : table === "_Activity" ? (state.activity || [])
         : table === "_Places" ? getAllWikiPlaces().slice(0, 10)
         : table === "_Budget" ? state.budget
         : table === "_Packing" ? state.packing
@@ -1364,12 +1478,20 @@ function doPost(e) {
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   }
 
+  function getActiveProfileId() {
+    const profs = Array.isArray(state.profiles) ? state.profiles : defaultProfilesFromCousins(state.cousins);
+    const p = profs[state.activeCousinIdx] || profs[0];
+    return p ? p.id : `p${(state.activeCousinIdx || 0) + 1}`;
+  }
+
   function recordActivity(entry) {
     if (!entry || !entry.action) return null;
     if (!Array.isArray(state.activity)) state.activity = [];
     const who = C.cleanStr(entry.who, 24, "") || state.cousins[state.activeCousinIdx] || state.cousins[0] || "Traveler";
+    const profileId = C.cleanStr(entry.profileId, 16, "") || getActiveProfileId();
     const item = {
       id: `act_${Date.now()}_${state.activity.length}`,
+      profileId,
       who,
       action: C.cleanStr(entry.action, 24, "updated"),
       dayKey: C.cleanStr(entry.dayKey, 16, ""),
@@ -1386,32 +1508,30 @@ function doPost(e) {
 
   function updateCousins(nextNames) {
     if (!Array.isArray(nextNames) || nextNames.length !== 4) return false;
-    const oldList = (state.cousins || []).slice();
+    if (!Array.isArray(state.profiles) || state.profiles.length !== 4) {
+      state.profiles = defaultProfilesFromCousins(state.cousins);
+    }
+    const oldList = state.profiles.map((p) => p.name);
     const cleaned = nextNames.map((n, i) => C.cleanStr(n, 20, oldList[i] || `Cousin ${i + 1}`) || oldList[i] || `Cousin ${i + 1}`);
-    const renameMap = Object.create(null);
-    oldList.forEach((oldN, i) => { if (oldN && cleaned[i] && oldN !== cleaned[i]) renameMap[oldN] = cleaned[i]; });
+    let changed = false;
+    state.profiles = state.profiles.map((p, i) => {
+      const prevName = p.name;
+      const nextName = cleaned[i];
+      if (prevName !== nextName) changed = true;
+      const aliases = Array.isArray(p.aliases) ? p.aliases.slice() : [];
+      if (prevName && prevName !== nextName && !aliases.includes(prevName)) aliases.push(prevName);
+      return { id: p.id || `p${i + 1}`, slot: i, name: nextName, aliases };
+    });
     state.cousins = cleaned;
-    if (Object.keys(renameMap).length) {
-      Object.values(state.votes || {}).forEach((v) => {
-        if (Array.isArray(v.up)) v.up = [...new Set(v.up.map((x) => renameMap[x] || x))];
-        if (Array.isArray(v.down)) v.down = [...new Set(v.down.map((x) => renameMap[x] || x))];
-      });
-      Object.values(state.days || {}).forEach((stops) => {
-        (stops || []).forEach((s) => { if (renameMap[s.by]) s.by = renameMap[s.by]; });
-      });
-      (state.notes || []).forEach((n) => {
-        if (renameMap[n.author]) n.author = renameMap[n.author];
-        if (Array.isArray(n.likes)) n.likes = [...new Set(n.likes.map((x) => renameMap[x] || x))];
-      });
-      (state.budget || []).forEach((b) => {
-        if (renameMap[b.paidBy]) b.paidBy = renameMap[b.paidBy];
-      });
-      (state.activity || []).forEach((a) => {
-        if (renameMap[a.who]) a.who = renameMap[a.who];
-      });
+    reconcileProfilesAndAliases(state);
+    if (changed) {
       recordActivity({ action: "renamed team", detail: cleaned.join(", ") });
     }
     saveState(false);
+    if (hasRemoteBackend() && getActiveCity().id !== "showcase") {
+      clearTimeout(runtime.syncPushTimer);
+      pushToRemoteDB(true);
+    }
     return true;
   }
 
@@ -1542,6 +1662,8 @@ function doPost(e) {
     syncDayTimings,
     mergeDayDuplicates,
     recordActivity,
+    getActiveProfileId,
+    reconcileProfilesAndAliases,
     updateCousins,
     hasPickedDeviceCousin,
     getDeviceCousinIdx,

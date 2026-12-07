@@ -459,9 +459,11 @@
       mergedCount: (Number(stopA.mergedCount) || 1) + (Number(stopB.mergedCount) || 1)
     };
     const by = stopB.by || stopA.by;
+    const byId = stopB.byId || stopA.byId;
     const fromName = stopB.fromName || stopA.fromName;
     const changedAt = stopB.changedAt || stopA.changedAt;
     if (by) out.by = by;
+    if (byId) out.byId = byId;
     if (fromName) out.fromName = fromName;
     if (changedAt) out.changedAt = changedAt;
     return out;
