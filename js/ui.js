@@ -14,6 +14,7 @@
     expandedUid: null,
     currentStopUid: null,
     profileFilter: "All",
+    segmentFilter: "All",
     showActivityFeed: false,
     wikiCat: "All",
     wikiQuery: "",
@@ -188,10 +189,13 @@
             </button>
           `;
         }).join("")}
-        ${stops.length > 0 && !stops.some((s) => matchesProfileFilter(s, (st.votes && st.votes[s.uid]) || { up: [], down: [] }, uiState.profileFilter)) ? `
+        ${stops.length > 0 && !stops.some((s) => {
+          const sp = D.getPlaceById(s.placeId) || { cat: "Sightseeing", name: s.placeId, notes: "" };
+          return matchesProfileFilter(s, (st.votes && st.votes[s.uid]) || { up: [], down: [] }, uiState.profileFilter) && C.matchesSegment(sp, uiState.segmentFilter);
+        }) ? `
           <div class="p-6 text-center rounded-2xl bg-white dark:bg-[#111827] border border-dashed border-slate-300 dark:border-slate-700 ig-card space-y-2">
-            <p class="text-xs font-bold text-slate-500">No ${uiState.profileFilter === "__changed__" ? "swapped stops" : `picks by ${C.esc(uiState.profileFilter)}`} on ${C.esc(meta.label)} yet.</p>
-            <button type="button" data-action="set-profile-filter" data-profile="All" class="h-8 px-3 rounded-full brand-soft brand-text text-xs font-bold">Show All Stops</button>
+            <p class="text-xs font-bold text-slate-500">No stops match these filters (${C.esc(uiState.segmentFilter)}${uiState.profileFilter !== "All" ? ` · ${C.esc(uiState.profileFilter)}` : ""}) on ${C.esc(meta.label)}.</p>
+            <button type="button" data-action="reset-feed-filters" class="h-8 px-3 rounded-full brand-soft brand-text text-xs font-bold">Reset Filters</button>
           </div>
         ` : ""}
       </div>
@@ -506,13 +510,18 @@
         </div>
       ` : ""}
 
-      <!-- Profile Picks & Change History Filter Bar -->
+      <!-- Profile Picks & Segment Filters + Live Change Log -->
       ${(() => {
         const pickCounts = Object.create(null);
+        const segCounts = Object.create(null);
         let changedCount = 0;
         for (const s of stops) {
           if (s.fromName) changedCount++;
           const sv = (st.votes && st.votes[s.uid]) || { up: [], down: [] };
+          const sp = D.getPlaceById(s.placeId) || { cat: "Sightseeing", name: s.placeId, notes: "" };
+          for (const seg of C.PLAN_SEGMENTS) {
+            if (seg !== "All" && C.matchesSegment(sp, seg)) segCounts[seg] = (segCounts[seg] || 0) + 1;
+          }
           for (const c of st.cousins) {
             if (s.by === c || sv.up.includes(c)) pickCounts[c] = (pickCounts[c] || 0) + 1;
           }
@@ -522,20 +531,29 @@
           ? allLog.filter((a) => a.who === uiState.profileFilter)
           : allLog;
         return `
-          <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="space-y-1.5">
             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 text-[11px]">
-              <button type="button" data-action="set-profile-filter" data-profile="All" class="px-2.5 py-1 rounded-full font-bold shrink-0 ${uiState.profileFilter === "All" ? "brand-bg text-white" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}">All (${stops.length})</button>
-              ${st.cousins.map((c) => {
-                const isMe = c === cousin;
-                const cnt = pickCounts[c] || 0;
-                const act = uiState.profileFilter === c;
-                return `<button type="button" data-action="set-profile-filter" data-profile="${C.esc(c)}" class="px-2.5 py-1 rounded-full font-bold shrink-0 flex items-center gap-1 ${act ? "brand-bg text-white" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}"><span>${isMe ? "★ " : ""}${C.esc(c)}</span><span class="font-mono text-[10px] opacity-80">(${cnt})</span></button>`;
+              ${C.PLAN_SEGMENTS.map((seg) => {
+                const act = uiState.segmentFilter === seg;
+                const cnt = seg === "All" ? stops.length : (segCounts[seg] || 0);
+                return `<button type="button" data-action="set-segment-filter" data-seg="${C.esc(seg)}" class="px-2.5 py-1 rounded-full font-bold shrink-0 transition ${act ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}">${seg === "All" ? "All Vibes" : C.esc(seg)} <span class="font-mono text-[10px] opacity-75">(${cnt})</span></button>`;
               }).join("")}
-              <button type="button" data-action="set-profile-filter" data-profile="__changed__" class="px-2.5 py-1 rounded-full font-bold shrink-0 ${uiState.profileFilter === "__changed__" ? "bg-amber-600 text-white" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-amber-700 dark:text-amber-300"}">Swaps (${changedCount})</button>
             </div>
-            <button type="button" data-action="toggle-activity-feed" class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0 hover:border-teal-500 border border-slate-200 dark:border-slate-700">
-              ${uiState.showActivityFeed ? "Hide Changes" : `Changes (${allLog.length})`}
-            </button>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 text-[11px]">
+                <button type="button" data-action="set-profile-filter" data-profile="All" class="px-2.5 py-1 rounded-full font-bold shrink-0 ${uiState.profileFilter === "All" ? "brand-bg text-white" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}">Everyone</button>
+                ${st.cousins.map((c) => {
+                  const isMe = c === cousin;
+                  const cnt = pickCounts[c] || 0;
+                  const act = uiState.profileFilter === c;
+                  return `<button type="button" data-action="set-profile-filter" data-profile="${C.esc(c)}" class="px-2.5 py-1 rounded-full font-bold shrink-0 flex items-center gap-1 ${act ? "brand-bg text-white" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}"><span>${isMe ? "★ " : ""}${C.esc(c)}</span><span class="font-mono text-[10px] opacity-80">(${cnt})</span></button>`;
+                }).join("")}
+                <button type="button" data-action="set-profile-filter" data-profile="__changed__" class="px-2.5 py-1 rounded-full font-bold shrink-0 ${uiState.profileFilter === "__changed__" ? "bg-amber-600 text-white" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-amber-700 dark:text-amber-300"}">Swaps (${changedCount})</button>
+              </div>
+              <button type="button" data-action="toggle-activity-feed" class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0 hover:border-teal-500 border border-slate-200 dark:border-slate-700">
+                ${uiState.showActivityFeed ? "Hide Changes" : `Changes (${allLog.length})`}
+              </button>
+            </div>
           </div>
           ${uiState.showActivityFeed ? `
             <div class="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-2 text-xs">
@@ -582,6 +600,7 @@
           const isExp = uiState.expandedUid === stop.uid;
           const v = (st.votes && st.votes[stop.uid]) || { up: [], down: [] };
           if (!matchesProfileFilter(stop, v, uiState.profileFilter)) return "";
+          if (!C.matchesSegment(p, uiState.segmentFilter)) return "";
           const upActive = v.up.includes(cousin);
           const downActive = v.down.includes(cousin);
           const mapsUrl = p.sourceUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + (p.address || city.name))}`;
@@ -710,10 +729,13 @@
             ` : ""}
           `;
         }).join("")}
-        ${stops.length > 0 && !stops.some((s) => matchesProfileFilter(s, (st.votes && st.votes[s.uid]) || { up: [], down: [] }, uiState.profileFilter)) ? `
+        ${stops.length > 0 && !stops.some((s) => {
+          const sp = D.getPlaceById(s.placeId) || { cat: "Sightseeing", name: s.placeId, notes: "" };
+          return matchesProfileFilter(s, (st.votes && st.votes[s.uid]) || { up: [], down: [] }, uiState.profileFilter) && C.matchesSegment(sp, uiState.segmentFilter);
+        }) ? `
           <div class="p-6 text-center rounded-2xl bg-white dark:bg-[#111827] border border-dashed border-slate-300 dark:border-slate-700 ig-card space-y-2">
-            <p class="text-xs font-bold text-slate-500">No ${uiState.profileFilter === "__changed__" ? "swapped stops" : `picks by ${C.esc(uiState.profileFilter)}`} on ${C.esc(meta.label)} yet.</p>
-            <button type="button" data-action="set-profile-filter" data-profile="All" class="h-8 px-3 rounded-full brand-soft brand-text text-xs font-bold">Show All Stops</button>
+            <p class="text-xs font-bold text-slate-500">No stops match these filters (${C.esc(uiState.segmentFilter)}${uiState.profileFilter !== "All" ? ` · ${C.esc(uiState.profileFilter)}` : ""}) on ${C.esc(meta.label)}.</p>
+            <button type="button" data-action="reset-feed-filters" class="h-8 px-3 rounded-full brand-soft brand-text text-xs font-bold">Reset Filters</button>
           </div>
         ` : ""}
       </div>
@@ -922,7 +944,7 @@
 
     const verdictWeight = { go: 0, tight: 1, avoid: 2 };
     let rawMatches = D.getAllWikiPlaces().filter((p) => {
-      if (uiState.swapCat !== "All" && p.cat !== uiState.swapCat) return false;
+      if (!C.matchesSegment(p, uiState.swapCat)) return false;
       if (q && !`${p.name} ${p.zone} ${p.cat} ${p.famous || ""} ${p.notes}`.toLowerCase().includes(q)) return false;
       return true;
     }).map((p) => {
@@ -1106,11 +1128,7 @@
     if (!grid) return;
     const q = uiState.wikiQuery.toLowerCase().trim();
     const filtered = D.getAllWikiPlaces().filter((p) => {
-      if (uiState.wikiCat === "Closed/Alert") {
-        if (!(p.status.includes("Closed") || p.status.includes("Conflict") || p.status.includes("Verify") || p.status.includes("Book"))) return false;
-      } else if (uiState.wikiCat !== "All" && p.cat !== uiState.wikiCat) {
-        return false;
-      }
+      if (!C.matchesSegment(p, uiState.wikiCat)) return false;
       if (q && !`${p.name} ${p.zone} ${p.cat} ${p.address} ${p.famous || ""} ${p.notes} ${p.phone}`.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -1315,7 +1333,7 @@
     const body = document.getElementById("addSpotModalBody");
     if (!body) return;
     const city = D.getActiveCity();
-    const catOptions = ["Cafe", "Food", "Sightseeing", "Trek", "Temple", "Nature", "Heritage", "Walk", "Market", "Experience", "Stay", "Essential"];
+    const catOptions = ["Cafe", "Food", "Sightseeing", "Hiking", "Trek", "Temple", "Nature", "Heritage", "Walk", "Market", "Experience", "Stay", "Essential"];
     const closedOptions = ["None", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Closed"];
 
     body.innerHTML = `
@@ -1723,7 +1741,7 @@
           <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             Zero private Sheet URLs, API keys, or personal trip details live in public code. Connect via your private Apps Script <span class="font-mono">/exec</span> + Group PIN below (stored only in your browser), OR run <span class="font-mono">node server.mjs</span> locally to auto-load your Sheet DB + <span class="font-mono">body-routine-engine</span> Gemini key.
           </p>
-          <input id="sheetUrlInput" type="url" value="${C.esc(meta.sheetUrl || "")}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
+          <input id="sheetUrlInput" type="text" value="${C.esc(meta.sheetUrl || "")}" placeholder="https://script.google.com/macros/s/.../exec or AKfycb..." class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
           <div class="grid grid-cols-3 gap-2">
             <button type="button" data-action="save-sheet-url" class="h-10 rounded-xl brand-bg text-white text-xs font-bold">Connect URL</button>
             <button type="button" data-action="pull-sheet" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1">${C.icon("refresh", 13)}<span>Pull DB</span></button>
@@ -1794,12 +1812,16 @@
       showToast("Cleared Sheet URL");
       return;
     }
-    if (!C.isValidAppsScriptUrl(raw)) {
-      showToast("Blocked: Only https://script.google.com/macros/s/.../exec allowed");
+    const normalized = C.normalizeAppsScriptUrl(raw);
+    if (!normalized) {
+      showToast("Enter https://script.google.com/macros/s/.../exec or AKfycb... ID");
       return;
     }
-    meta.sheetUrl = raw;
+    meta.sheetUrl = normalized;
+    const inp = document.getElementById("sheetUrlInput");
+    if (inp) inp.value = normalized;
     D.savePortalMeta();
+    setSyncBadge("syncing", "Connecting...");
     D.pullFromRemoteDB(false);
   }
 

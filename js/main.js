@@ -67,6 +67,8 @@
       case "toggle-swap-viable": S.swapOnlyViable = !S.swapOnlyViable; U.renderSwapList(); break;
       case "reset-swap-time": U.resetSwapDepartTime(); break;
       case "set-profile-filter": S.profileFilter = target.dataset.profile || "All"; U.renderPlanTab(); break;
+      case "set-segment-filter": S.segmentFilter = target.dataset.seg || "All"; U.renderPlanTab(); break;
+      case "reset-feed-filters": S.profileFilter = "All"; S.segmentFilter = "All"; U.renderPlanTab(); break;
       case "toggle-activity-feed": S.showActivityFeed = !S.showActivityFeed; U.renderPlanTab(); break;
       case "sync-day-times": D.syncDayTimings(target.dataset.day); break;
       case "merge-day-stops": D.mergeDayDuplicates(target.dataset.day); break;
@@ -143,12 +145,15 @@
     }
   });
 
-  // Boot UI immediately, then auto-detect Local Engine or Private Apps Script DB + Live 10s Sync
+  // Boot UI immediately, show Connecting if already paired, and stay synced live
   U.initTheme();
   U.renderAll();
+  if (D.hasRemoteBackend()) {
+    U.setSyncBadge("syncing", "Connecting Live...");
+  }
 
   if (sharedImportInfo && sharedImportInfo.ok) {
-    U.showToast(sharedImportInfo.mode === "join" ? "Joined Group Trip! Connecting live sync..." : "Loaded shared trip & 4 traveler names!");
+    U.showToast(sharedImportInfo.mode === "join" ? "Joined Group Trip! Staying synced live..." : "Loaded shared trip & 4 traveler names!");
     if (!D.hasPickedDeviceCousin()) U.openRosterModal(true);
   }
 
@@ -168,7 +173,7 @@
 
   setupLiveSyncLoop();
   D.detectLocalBridge().then((localSheetOk) => {
-    if (localSheetOk || C.isValidAppsScriptUrl(D.getMeta().sheetUrl)) {
+    if (localSheetOk || D.hasRemoteBackend()) {
       D.pullFromRemoteDB(true);
     }
   });

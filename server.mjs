@@ -23,7 +23,12 @@ function parseEnvFile(filePath) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;
       const eq = trimmed.indexOf("=");
-      if (eq === -1) continue;
+      if (eq === -1) {
+        if (/^AKfycb[A-Za-z0-9_-]{10,160}$/.test(trimmed) && !out.APPS_SCRIPT_URL) {
+          out.APPS_SCRIPT_URL = `https://script.google.com/macros/s/${trimmed}/exec`;
+        }
+        continue;
+      }
       const k = trimmed.slice(0, eq).trim();
       let v = trimmed.slice(eq + 1).trim();
       if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
@@ -43,6 +48,10 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY || breEnv.GEMINI_API_KEY || ""
 const rawModel = process.env.GEMINI_MODEL || breEnv.GEMINI_MODEL || "";
 // Use Gemini 4 model cleanly; fall back to gemini-4-hydrogen if older/empty
 const GEMINI_MODEL = rawModel && /^gemini-4/.test(rawModel) ? rawModel : "gemini-4-hydrogen";
+const rawScriptCfg = process.env.APPS_SCRIPT_URL || localEnv.APPS_SCRIPT_URL || "";
+const APPS_SCRIPT_URL = /^AKfycb[A-Za-z0-9_-]{10,160}$/.test(rawScriptCfg.trim())
+  ? `https://script.google.com/macros/s/${rawScriptCfg.trim()}/exec`
+  : (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{10,160}\/exec$/.test(rawScriptCfg.trim()) ? rawScriptCfg.trim() : "");
 const TRIP_SHEET_ID = process.env.TRIP_SHEET_ID || localEnv.TRIP_SHEET_ID || "";
 
 const MIME_MAP = {
@@ -366,7 +375,8 @@ const server = http.createServer(async (req, res) => {
         mode: "local-bridge",
         geminiConfigured: Boolean(GEMINI_API_KEY),
         model: GEMINI_MODEL,
-        sheetConfigured: Boolean(TRIP_SHEET_ID)
+        sheetConfigured: Boolean(TRIP_SHEET_ID),
+        appsScriptUrl: APPS_SCRIPT_URL || ""
       });
     }
 

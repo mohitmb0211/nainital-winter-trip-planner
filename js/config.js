@@ -19,13 +19,31 @@
   const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
   const VALID_PLACE_CATS = new Set([
-    "Sightseeing", "Trek", "Temple", "Cafe", "Food", "Nature",
+    "Sightseeing", "Trek", "Hiking", "Temple", "Cafe", "Food", "Nature",
     "Heritage", "Walk", "Market", "Experience", "Stay", "Essential", "Closed/Alert"
   ]);
   const VALID_CLOSED_DAYS = new Set(["None", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Closed"]);
   const NOTE_TAGS = ["All", "Deadline", "Alert", "Question", "Idea"];
-  const SWAP_CATS = ["All", "Sightseeing", "Trek", "Temple", "Cafe", "Food", "Nature", "Heritage", "Experience"];
-  const WIKI_CATS = ["All", "Sightseeing", "Trek", "Temple", "Cafe", "Food", "Nature", "Heritage", "Walk", "Market", "Experience", "Stay", "Essential", "Closed/Alert"];
+  const PLAN_SEGMENTS = ["All", "Hiking / Trek", "Cafes & Food", "Nature", "Sightseeing", "Temples", "Walk / Market", "Stay / Info"];
+  const SWAP_CATS = ["All", "Hiking / Trek", "Cafes", "Food", "Nature", "Sightseeing", "Temple", "Walk", "Heritage", "Experience", "Market"];
+  const WIKI_CATS = ["All", "Hiking / Trek", "Cafe", "Food", "Nature", "Sightseeing", "Trek", "Temple", "Heritage", "Walk", "Market", "Experience", "Stay", "Essential", "Closed/Alert"];
+
+  function matchesSegment(p, seg) {
+    if (!p || !seg || seg === "All") return true;
+    if (seg === "Closed/Alert") {
+      const s = String(p.status || "");
+      return s.includes("Closed") || s.includes("Conflict") || s.includes("Verify") || s.includes("Book");
+    }
+    if (seg === "Hiking / Trek" || seg === "Hiking") {
+      return p.cat === "Trek" || p.cat === "Hiking" || p.cat === "Walk" || /peak|top|trek|hike|trail|ridge|darshan|waterfall/i.test(`${p.name || ""} ${p.notes || ""}`);
+    }
+    if (seg === "Cafes" || seg === "Cafe") return p.cat === "Cafe";
+    if (seg === "Cafes & Food") return p.cat === "Cafe" || p.cat === "Food";
+    if (seg === "Temples" || seg === "Temple") return p.cat === "Temple";
+    if (seg === "Walk / Market") return p.cat === "Walk" || p.cat === "Market";
+    if (seg === "Stay / Info") return p.cat === "Stay" || p.cat === "Essential";
+    return p.cat === seg;
+  }
 
   function isPlainObject(v) {
     return Boolean(v) && typeof v === "object" && !Array.isArray(v);
@@ -78,6 +96,17 @@
       json = decodeURIComponent(escape(binStr));
     }
     return safeJsonParse(json);
+  }
+
+  function normalizeAppsScriptUrl(raw) {
+    let s = cleanStr(raw, 400, "");
+    if (!s) return "";
+    if (/^AKfycb[A-Za-z0-9_-]{10,160}$/.test(s)) {
+      s = `https://script.google.com/macros/s/${s}/exec`;
+    } else {
+      s = s.split("?")[0].split("#")[0];
+    }
+    return isValidAppsScriptUrl(s) ? s : "";
   }
 
   function isValidAppsScriptUrl(raw) {
@@ -370,9 +399,10 @@
   window.TripApp.cfg = {
     META_STORAGE_KEY, LEGACY_NAINITAL_KEY, THEME_KEY, THEME_PRESETS, MAX_STATE_HASH_LEN,
     SAFE_ID_RE, APPS_SCRIPT_URL_RE, DANGEROUS_KEYS, VALID_PLACE_CATS, VALID_CLOSED_DAYS,
-    NOTE_TAGS, SWAP_CATS, WIKI_CATS,
+    NOTE_TAGS, PLAN_SEGMENTS, SWAP_CATS, WIKI_CATS,
     SHOWCASE_CITY, SHOWCASE_PLACES, SHOWCASE_DEFAULT_STATE,
-    isPlainObject, cleanStr, cleanInt, parseTs, encodeB64Url, decodeB64Url, isValidAppsScriptUrl,
+    isPlainObject, cleanStr, cleanInt, parseTs, encodeB64Url, decodeB64Url,
+    matchesSegment, normalizeAppsScriptUrl, isValidAppsScriptUrl,
     sanitizePhotoUrl, sanitizeMapsUrl, sanitizeTel, safeJsonParse, esc,
     icon, renderArtwork, hydrateAllVisiblePhotos
   };

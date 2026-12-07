@@ -429,11 +429,22 @@ function doPost(e) {
     geminiReady: false,
     lastDbCounts: null,
     lastDbQueryResult: null,
+    lastRemoteSig: "",
     lastSyncAt: 0,
     isPulling: false,
     pendingPush: false,
     syncPushTimer: null
   };
+
+  function computeStateSig(s) {
+    if (!s || typeof s !== "object") return "";
+    try {
+      return JSON.stringify({
+        c: s.cousins, d3: s.day3Mode, days: s.days, v: s.votes,
+        n: s.notes, b: s.budget, p: s.packing, act: s.activity, cp: (s.customPlaces || []).map((x) => x.id)
+      });
+    } catch (e) { return ""; }
+  }
 
   function getDeviceIdxKey(cityId) {
     return `trip_planner_device_idx_v1_${String(cityId || "nainital").replace(/[^a-z0-9_-]/g, "")}`;
@@ -1094,7 +1105,9 @@ function doPost(e) {
       const remote = C.isPlainObject(data) ? (data.state || data.payload) : null;
       const remoteTs = C.parseTs(remote && remote.updatedAt);
       const localTs = C.parseTs(state.updatedAt);
-      if (C.isPlainObject(remote) && remote.days && (localTs === 0 || remoteTs > localTs || (!silent && remoteTs >= localTs))) {
+      const remoteSig = computeStateSig(remote);
+      const changedSinceLastRemote = Boolean(remoteSig && runtime.lastRemoteSig && remoteSig !== runtime.lastRemoteSig && (Date.now() - localTs > 3500 || localTs === 0));
+      if (C.isPlainObject(remote) && remote.days && (localTs === 0 || remoteTs > localTs || changedSinceLastRemote || (!silent && remoteTs >= localTs))) {
         const keepIdx = getDeviceCousinIdx(activeCity.id, state.activeCousinIdx);
         state = sanitizeState(remote, state);
         state.activeCousinIdx = keepIdx;
@@ -1107,11 +1120,12 @@ function doPost(e) {
         window.TripApp.ui.renderAll();
         window.TripApp.ui.showToast("Live feed up to date");
       }
+      if (remoteSig) runtime.lastRemoteSig = remoteSig;
       runtime.lastSyncAt = Date.now();
       window.TripApp.ui.setSyncBadge("live", useLocal ? "Live · Local DB" : "Live · Sheet DB");
     } catch (err) {
-      window.TripApp.ui.setSyncBadge("error", "Offline");
-      if (!silent) window.TripApp.ui.showToast("Could not reach Sheet DB — using local cache");
+      window.TripApp.ui.setSyncBadge("error", hasRemoteBackend() ? "Sync Retry" : "Offline");
+      if (!silent) window.TripApp.ui.showToast("Could not reach Sheet DB — staying connected locally");
     } finally {
       runtime.isPulling = false;
     }
@@ -1152,6 +1166,7 @@ function doPost(e) {
         return;
       }
       if (C.isPlainObject(data) && C.isPlainObject(data.counts)) runtime.lastDbCounts = data.counts;
+      runtime.lastRemoteSig = computeStateSig(state);
       runtime.lastSyncAt = Date.now();
       window.TripApp.ui.setSyncBadge("live", useLocal ? "Live · Local DB" : "Live · Sheet DB");
       if (!silent) window.TripApp.ui.showToast(`Saved ${city.name} rows to Private Sheet DB!`);
@@ -1325,6 +1340,10 @@ function doPost(e) {
       if (C.isPlainObject(data) && data.ok) {
         runtime.localBridge = true;
         runtime.geminiReady = Boolean(data.geminiConfigured);
+        if (!portalMeta.sheetUrl && data.appsScriptUrl && C.isValidAppsScriptUrl(data.appsScriptUrl)) {
+          portalMeta.sheetUrl = C.cleanStr(data.appsScriptUrl, 300, "");
+          savePortalMeta();
+        }
         return Boolean(data.sheetConfigured);
       }
     } catch (e) {}
