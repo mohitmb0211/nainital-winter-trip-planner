@@ -155,37 +155,69 @@
   }
 
   function selectCousin(idx) {
-    const st = D.getState();
-    st.activeCousinIdx = C.cleanInt(idx, 0, 3, 0);
-    D.saveState(true);
+    D.setDeviceCousinIdx(idx);
     closeModal("cousinMenu");
+    closeModal("rosterModal");
     renderAll();
-    showToast(`Profile: ${getActiveCousin()}`);
+    showToast(`Signed in on this phone as ${getActiveCousin()}`);
+  }
+
+  function openRosterModal(isOnboarding = false) {
+    const body = document.getElementById("rosterModalBody");
+    if (!body) return;
+    closeModal("cousinMenu");
+    const st = D.getState();
+    const picked = D.hasPickedDeviceCousin();
+    body.innerHTML = `
+      <div class="p-3 rounded-2xl brand-soft border text-xs leading-snug">
+        <span class="font-extrabold brand-text">${isOnboarding || !picked ? "Welcome! Tap your name below:" : "Tap who is using this phone:"}</span>
+        <span class="text-slate-600 dark:text-slate-300"> Your votes, notes & likes post under your name. Renaming syncs across all 4 phones cleanly.</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        ${st.cousins.map((name, idx) => {
+          const isMe = idx === st.activeCousinIdx;
+          return `
+            <button type="button" data-action="select-cousin" data-idx="${idx}" class="p-2.5 rounded-2xl border text-left transition flex items-center gap-2 ${isMe ? "brand-bg text-white border-transparent shadow-sm" : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-teal-500"}">
+              <span class="w-7 h-7 rounded-full ${isMe ? "bg-white/20 text-white" : "brand-gradient text-white"} text-xs font-extrabold flex items-center justify-center shrink-0">${C.esc(name.charAt(0).toUpperCase())}</span>
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold truncate">${C.esc(name)}</div>
+                <div class="text-[10px] ${isMe ? "text-teal-100" : "text-slate-400"}">${isMe ? "Active on phone" : "Tap to select"}</div>
+              </div>
+            </button>
+          `;
+        }).join("")}
+      </div>
+      <form data-submit-action="save-roster" class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5 text-xs">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Rename All 4 Travelers (${D.hasRemoteBackend() ? "Syncs Live to Sheet DB" : "Saves Locally + in Share Link"})</div>
+        <div class="grid grid-cols-2 gap-2">
+          ${st.cousins.map((name, idx) => `
+            <div>
+              <label class="text-[10px] font-bold text-slate-400">Traveler ${idx + 1}</label>
+              <input id="rosterName${idx}" type="text" maxlength="20" required value="${C.esc(name)}" class="mt-0.5 w-full h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold" />
+            </div>
+          `).join("")}
+        </div>
+        <button type="submit" class="w-full h-10 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-extrabold">Save Names & Sync Group</button>
+      </form>
+    `;
+    document.getElementById("rosterModal").classList.remove("hidden");
+  }
+
+  function saveRosterModal(e) {
+    e.preventDefault();
+    const names = [0, 1, 2, 3].map((i) => {
+      const el = document.getElementById(`rosterName${i}`);
+      return el ? el.value : `Cousin ${i + 1}`;
+    });
+    D.updateCousins(names);
+    applyThemeMeta();
+    renderAll();
+    closeModal("rosterModal");
+    showToast("Saved all 4 traveler names!");
   }
 
   function renameActiveCousin() {
-    const st = D.getState();
-    const cur = getActiveCousin();
-    const next = prompt("Enter profile name:", cur);
-    const cleaned = C.cleanStr(next, 18, "");
-    if (cleaned && cleaned !== cur) {
-      st.cousins[st.activeCousinIdx] = cleaned;
-      Object.values(st.votes || {}).forEach((v) => {
-        if (Array.isArray(v.up)) v.up = v.up.map((x) => (x === cur ? cleaned : x));
-        if (Array.isArray(v.down)) v.down = v.down.map((x) => (x === cur ? cleaned : x));
-      });
-      (st.notes || []).forEach((n) => {
-        if (n.author === cur) n.author = cleaned;
-        if (Array.isArray(n.likes)) n.likes = n.likes.map((x) => (x === cur ? cleaned : x));
-      });
-      (st.budget || []).forEach((b) => {
-        if (b.paidBy === cur) b.paidBy = cleaned;
-      });
-      D.saveState();
-      applyThemeMeta();
-      renderAll();
-    }
-    closeModal("cousinMenu");
+    openRosterModal(false);
   }
 
   function getNavItems() {
@@ -1616,9 +1648,10 @@
         </div>
 
         <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-2.5">
-          <h3 class="text-sm font-extrabold">3. Backup & Snapshot Link</h3>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" data-action="copy-share-url" class="h-10 rounded-xl brand-soft border brand-text text-xs font-bold flex items-center justify-center gap-1.5">${C.icon("share", 14)}<span>Share Snapshot</span></button>
+          <h3 class="text-sm font-extrabold">3. 4-Person Group Sync & Backup Links</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button type="button" data-action="copy-join-url" class="h-10 rounded-xl brand-bg text-white text-xs font-extrabold flex items-center justify-center gap-1.5">${C.icon("share", 14)}<span>Live Group Link</span></button>
+            <button type="button" data-action="copy-share-url" class="h-10 rounded-xl brand-soft border brand-text text-xs font-bold flex items-center justify-center gap-1.5">${C.icon("copy", 14)}<span>Snapshot Link</span></button>
             <button type="button" data-action="export-json" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Export JSON</button>
           </div>
         </div>
@@ -1665,11 +1698,111 @@
     showToast(`Theme: ${preset}`);
   }
 
+  function openShareModal() {
+    const body = document.getElementById("shareModalBody");
+    if (!body) return;
+    const meta = D.getMeta();
+    const st = D.getState();
+    const city = D.getActiveCity();
+    const hasScript = C.isValidAppsScriptUrl(meta.sheetUrl);
+    const lastSyncStr = D.runtime.lastSyncAt
+      ? `Synced ${Math.max(0, Math.round((Date.now() - D.runtime.lastSyncAt) / 1000))}s ago`
+      : (hasScript ? "Connected · Ready to sync" : D.runtime.localBridge ? "Local Server Active (needs /exec URL for phones)" : "Offline / Snapshot Mode");
+
+    body.innerHTML = `
+      <div class="p-3.5 rounded-2xl ${hasScript ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60" : "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60"} border space-y-1.5 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-extrabold ${hasScript ? "text-emerald-800 dark:text-emerald-200" : "text-amber-900 dark:text-amber-200"}">${hasScript ? "Live Single-App Group Sync Active" : "Snapshot Mode (Connect Sheet /exec for Live Group Sync)"}</span>
+          <span class="text-[10px] font-mono text-slate-500">${C.esc(lastSyncStr)}</span>
+        </div>
+        <p class="text-[11px] leading-snug text-slate-600 dark:text-slate-300">
+          ${hasScript
+            ? "Anyone opening your Live Group Link automatically connects to your Google Sheet, loads all 4 traveler names, picks their profile, and sees updates every ~10 seconds."
+            : "Sharing without an Apps Script /exec URL sends a snapshot copy only (friends see all 4 cousin names & plans, but edits won't auto-sync back to your Google Sheet unless you connect /exec in Vault)."}
+        </p>
+      </div>
+
+      <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">4 Travelers on ${C.esc(city.name)}</span>
+          <button type="button" data-action="close-open-roster" class="text-[11px] font-bold brand-text">Edit 4 Names</button>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          ${st.cousins.map((c, idx) => `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${idx === st.activeCousinIdx ? "brand-bg text-white" : "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"}">${C.esc(c)}</span>`).join("")}
+        </div>
+      </div>
+
+      ${hasScript ? `
+        <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 px-1 cursor-pointer">
+          <input id="shareIncludePin" type="checkbox" checked class="w-4 h-4 rounded accent-[#0F766E]" />
+          <span>Include Group PIN in invite link (1-tap join for your 3 cousins — kept client-side in URL #hash)</span>
+        </label>
+        <button type="button" data-action="copy-join-url" class="w-full h-11 rounded-xl brand-gradient text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm">
+          ${C.icon("share", 15)}<span>Copy Live Group App Link (Recommended)</span>
+        </button>
+      ` : `
+        <button type="button" data-action="close-open-vault" class="w-full h-11 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-2">
+          ${C.icon("lock", 14)}<span>Connect Apps Script /exec in Vault for Live Multi-Phone Sync</span>
+        </button>
+      `}
+
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" data-action="copy-share-url" class="h-10 rounded-xl brand-soft border brand-text text-xs font-bold flex items-center justify-center gap-1.5">
+          ${C.icon("copy", 14)}<span>Copy Offline Snapshot</span>
+        </button>
+        <button type="button" data-action="pull-sheet" class="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1.5">
+          ${C.icon("refresh", 14)}<span>Fetch Live Now</span>
+        </button>
+      </div>
+    `;
+    document.getElementById("shareModal").classList.remove("hidden");
+  }
+
+  function getPublicShareBaseUrl() {
+    const isLocalHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    return isLocalHost ? "https://mohitmb0211.github.io/nainital-winter-trip-planner/" : (location.origin + location.pathname);
+  }
+
+  function copyJoinUrl() {
+    try {
+      const meta = D.getMeta();
+      if (!C.isValidAppsScriptUrl(meta.sheetUrl)) {
+        copyShareUrl();
+        return;
+      }
+      const incPinEl = document.getElementById("shareIncludePin");
+      const includePin = incPinEl ? incPinEl.checked : true;
+      const city = D.getActiveCity();
+      const st = D.getState();
+      const payload = {
+        v: 2,
+        sheetUrl: meta.sheetUrl,
+        pin: includePin && meta.accessPin ? meta.accessPin : "",
+        brandPreset: meta.brandPreset,
+        cityId: city.id,
+        cityMeta: city,
+        cousins: st.cousins,
+        updatedAt: st.updatedAt || Date.now()
+      };
+      const tok = C.encodeB64Url(payload);
+      if (tok.length > C.MAX_STATE_HASH_LEN) {
+        showToast("Link too long to encode");
+        return;
+      }
+      copyText(getPublicShareBaseUrl() + "#join=" + tok, "Live Group Link copied! Send to all 4 travelers.");
+    } catch (e) { showToast("Could not build live link"); }
+  }
+
   function copyShareUrl() {
     try {
-      const shareable = { ...D.getState() };
-      const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(shareable))));
-      copyText(location.origin + location.pathname + "#state=" + b64, "Snapshot link copied (no PIN/Sheet URL leaked)!");
+      const city = D.getActiveCity();
+      const shareable = { v: 2, cityMeta: city, state: { ...D.getState() } };
+      const b64 = C.encodeB64Url(shareable);
+      if (b64.length > C.MAX_STATE_HASH_LEN) {
+        showToast("Trip too large for URL — use Live Group Link");
+        return;
+      }
+      copyText(getPublicShareBaseUrl() + "#state=" + b64, "Full snapshot + 4 names link copied!");
     } catch (e) { showToast("Could not encode link"); }
   }
 
@@ -1722,14 +1855,15 @@
   window.TripApp.ui = {
     showToast, copyText, closeModal, setSyncBadge, initTheme, toggleDarkMode,
     applyThemeMeta, renderCityStoriesBar, renderCousinSwitcher, toggleCousinMenu,
-    selectCousin, renameActiveCousin, renderNavs, switchTab, renderPlanTab, selectDay,
-    setDay3Mode, toggleStopExpand, voteStop, moveStop, removeStop, setCurrentStop,
-    openSwapModal, setSwapCat, setSwapDepartTime, resetSwapDepartTime, renderSwapList,
-    applySwap, renderWikiTab, renderWikiCardsOnly, quickAddToActiveDay, openDetailModal,
-    openAddSpotModal, enrichSpotWithAI, saveCustomSpot, openEditDayModal, renderNotesTab,
-    addNote, toggleNoteLike, toggleNoteResolved, renderBudgetTab, updateBudgetAmount,
-    updateBudgetPayer, toggleBudgetSettled, addExpense, togglePacking, addPackingItem,
-    renderSyncTab, saveSheetUrl, saveAccessPin, changeThemePreset, copyShareUrl, exportJson,
+    selectCousin, openRosterModal, saveRosterModal, renameActiveCousin, renderNavs, switchTab,
+    renderPlanTab, selectDay, setDay3Mode, toggleStopExpand, voteStop, moveStop,
+    removeStop, setCurrentStop, openSwapModal, setSwapCat, setSwapDepartTime,
+    resetSwapDepartTime, renderSwapList, applySwap, renderWikiTab, renderWikiCardsOnly,
+    quickAddToActiveDay, openDetailModal, openAddSpotModal, enrichSpotWithAI, saveCustomSpot,
+    openEditDayModal, renderNotesTab, addNote, toggleNoteLike, toggleNoteResolved,
+    renderBudgetTab, updateBudgetAmount, updateBudgetPayer, toggleBudgetSettled,
+    addExpense, togglePacking, addPackingItem, renderSyncTab, saveSheetUrl, saveAccessPin,
+    changeThemePreset, openShareModal, copyJoinUrl, copyShareUrl, exportJson,
     openQuickCallsModal, renderActiveTab, renderAll
   };
 })();

@@ -490,6 +490,7 @@ img,svg{display:block;vertical-align:middle;}
 @media (min-width:640px){
   .sm\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr));}
   .sm\:col-span-1{grid-column:span 1 / span 1;}
+  .sm\:max-w-md{max-width:28rem;}
 }
 .bg-sky-50{background-color:#f0f9ff;}
 .bg-sky-50\/70{background-color:rgb(240 249 255 / 0.7);}
@@ -518,3 +519,11 @@ img,svg{display:block;vertical-align:middle;}
 .dark .dark\:border-emerald-600{border-color:#059669;}
 .dark .dark\:bg-amber-950\/10{background-color:rgb(69 26 3 / 0.1);}
 .dark .dark\:border-amber-800\/70{border-color:rgb(146 64 14 / 0.7);}
+.w-7{width:1.75rem;}
+.w-56{width:14rem;}
+.bg-white\/20{background-color:rgb(255 255 255 / 0.2);}
+.border-emerald-200{border-color:#a7f3d0;}
+.text-emerald-800{color:#065f46;}
+.dark .dark\:bg-emerald-950\/40{background-color:rgb(2 44 34 / 0.4);}
+.dark .dark\:border-emerald-800\/60{border-color:rgb(6 95 70 / 0.6);}
+.dark .dark\:text-emerald-200{color:#a7f3d0;}

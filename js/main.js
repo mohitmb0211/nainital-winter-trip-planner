@@ -9,15 +9,13 @@
   const U = window.TripApp.ui;
   const S = window.TripApp.uiState;
 
-  // Accept optional #state= snapshot without ever importing secrets or Sheet URLs
+  // Accept #join= (live group DB invite) or #state= (offline snapshot) safely without exposing secrets to servers
+  let sharedImportInfo = null;
   try {
-    if (location.hash && location.hash.startsWith("#state=") && location.hash.length <= C.MAX_STATE_HASH_LEN) {
-      const b64 = location.hash.slice(7);
-      const decoded = C.safeJsonParse(decodeURIComponent(escape(atob(b64))));
+    if (location.hash && (location.hash.startsWith("#join=") || location.hash.startsWith("#state="))) {
+      const rawHash = location.hash;
       history.replaceState(null, "", location.pathname + location.search);
-      if (C.isPlainObject(decoded) && decoded.days && decoded.cousins) {
-        D.setState(D.sanitizeState(decoded, D.getState()));
-      }
+      sharedImportInfo = D.importSharedPayload(rawHash);
     }
   } catch (e) {}
 
@@ -40,7 +38,15 @@
       case "switch-tab": U.switchTab(target.dataset.tab); break;
       case "toggle-cousin-menu": U.toggleCousinMenu(); break;
       case "select-cousin": U.selectCousin(Number(target.dataset.idx)); break;
-      case "rename-cousin": U.renameActiveCousin(); break;
+      case "open-roster-modal": U.openRosterModal(false); break;
+      case "close-open-roster": U.closeModal("shareModal"); U.openRosterModal(false); break;
+      case "close-open-vault": U.closeModal("shareModal"); U.switchTab("sync"); break;
+      case "rename-cousin": U.openRosterModal(false); break;
+      case "open-share-modal": U.openShareModal(); break;
+      case "sync-now-or-vault":
+        if (D.hasRemoteBackend()) D.pullFromRemoteDB(false);
+        else U.switchTab("sync");
+        break;
       case "open-quick-calls": U.openQuickCallsModal(); break;
       case "toggle-dark-mode": U.toggleDarkMode(); break;
       case "close-modal": U.closeModal(target.dataset.modal); break;
@@ -82,6 +88,7 @@
       case "pull-sheet": D.pullFromRemoteDB(false); break;
       case "push-sheet": D.pushToRemoteDB(false); break;
       case "copy-script": U.copyText(D.APPS_SCRIPT_CODE, "Apps Script copied!"); break;
+      case "copy-join-url": U.copyJoinUrl(); break;
       case "copy-share-url": U.copyShareUrl(); break;
       case "export-json": U.exportJson(); break;
     }
@@ -111,6 +118,7 @@
     else if (act === "add-expense") U.addExpense(e);
     else if (act === "add-packing") U.addPackingItem(e);
     else if (act === "add-spot") U.saveCustomSpot(e);
+    else if (act === "save-roster") U.saveRosterModal(e);
     else if (act === "create-city") {
       e.preventDefault();
       D.createCity(
@@ -133,17 +141,33 @@
     }
   });
 
-  // Boot UI immediately, then auto-detect Local Engine or Private Apps Script DB
+  // Boot UI immediately, then auto-detect Local Engine or Private Apps Script DB + Live 10s Sync
   U.initTheme();
   U.renderAll();
 
+  if (sharedImportInfo && sharedImportInfo.ok) {
+    U.showToast(sharedImportInfo.mode === "join" ? "Joined Group Trip! Connecting live sync..." : "Loaded shared trip & 4 traveler names!");
+    if (!D.hasPickedDeviceCousin()) U.openRosterModal(true);
+  }
+
+  function setupLiveSyncLoop() {
+    setInterval(() => {
+      if (document.visibilityState === "visible" && D.hasRemoteBackend()) {
+        D.pullFromRemoteDB(true);
+      }
+    }, 10000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && D.hasRemoteBackend()) D.pullFromRemoteDB(true);
+    });
+    window.addEventListener("focus", () => {
+      if (D.hasRemoteBackend()) D.pullFromRemoteDB(true);
+    });
+  }
+
+  setupLiveSyncLoop();
   D.detectLocalBridge().then((localSheetOk) => {
-    if (localSheetOk) {
+    if (localSheetOk || C.isValidAppsScriptUrl(D.getMeta().sheetUrl)) {
       D.pullFromRemoteDB(true);
-      setInterval(() => D.pullFromRemoteDB(true), 25000);
-    } else if (C.isValidAppsScriptUrl(D.getMeta().sheetUrl)) {
-      D.pullFromRemoteDB(true);
-      setInterval(() => D.pullFromRemoteDB(true), 25000);
     }
   });
 })();

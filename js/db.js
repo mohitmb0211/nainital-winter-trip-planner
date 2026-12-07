@@ -403,8 +403,34 @@ function doPost(e) {
     geminiReady: false,
     lastDbCounts: null,
     lastDbQueryResult: null,
+    lastSyncAt: 0,
+    isPulling: false,
+    pendingPush: false,
     syncPushTimer: null
   };
+
+  function getDeviceIdxKey(cityId) {
+    return `trip_planner_device_idx_v1_${String(cityId || "nainital").replace(/[^a-z0-9_-]/g, "")}`;
+  }
+
+  function hasPickedDeviceCousin(cityId = getActiveCity().id) {
+    try { return localStorage.getItem(getDeviceIdxKey(cityId)) !== null; } catch (e) { return false; }
+  }
+
+  function getDeviceCousinIdx(cityId = getActiveCity().id, fallback = 0) {
+    try {
+      const raw = localStorage.getItem(getDeviceIdxKey(cityId));
+      if (raw !== null) return C.cleanInt(raw, 0, 3, fallback);
+    } catch (e) {}
+    return fallback;
+  }
+
+  function setDeviceCousinIdx(idx, cityId = getActiveCity().id) {
+    const cleanIdx = C.cleanInt(idx, 0, 3, 0);
+    if (state) state.activeCousinIdx = cleanIdx;
+    try { localStorage.setItem(getDeviceIdxKey(cityId), String(cleanIdx)); } catch (e) {}
+    return cleanIdx;
+  }
 
   function getCityStorageKey(cityId) {
     return cityId === "nainital" ? C.LEGACY_NAINITAL_KEY : `trip_planner_city_${cityId}`;
@@ -792,10 +818,15 @@ function doPost(e) {
         const raw = localStorage.getItem(k);
         if (raw && raw.length <= C.MAX_STATE_HASH_LEN * 3) {
           const parsed = C.safeJsonParse(raw);
-          if (C.isPlainObject(parsed) && parsed.days) return sanitizeState(parsed, def);
+          if (C.isPlainObject(parsed) && parsed.days) {
+            const cleaned = sanitizeState(parsed, def);
+            cleaned.activeCousinIdx = getDeviceCousinIdx(cityObj.id, cleaned.activeCousinIdx);
+            return cleaned;
+          }
         }
       }
     } catch (e) {}
+    def.activeCousinIdx = getDeviceCousinIdx(cityObj.id, def.activeCousinIdx);
     return def;
   }
 
@@ -857,15 +888,16 @@ function doPost(e) {
   }
 
   function saveState(skipRemotePush = false) {
-    state.updatedAt = Date.now();
+    if (!skipRemotePush) state.updatedAt = Date.now();
     const city = getActiveCity();
     if (city.id !== "showcase") {
       try { localStorage.setItem(getCityStorageKey(city.id), JSON.stringify(state)); } catch (e) {}
     }
     if (!skipRemotePush && hasRemoteBackend() && city.id !== "showcase") {
+      runtime.pendingPush = true;
       window.TripApp.ui.setSyncBadge("syncing", "Saving DB...");
       clearTimeout(runtime.syncPushTimer);
-      runtime.syncPushTimer = setTimeout(() => pushToRemoteDB(true), 1200);
+      runtime.syncPushTimer = setTimeout(() => pushToRemoteDB(true), 700);
     }
   }
 
@@ -884,12 +916,16 @@ function doPost(e) {
         const cid = C.cleanStr(rc.city_id || rc.id, 32, "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
         const cname = C.cleanStr(rc.city_name || rc.name, 36, "");
         if (!cid || !cname) continue;
+        const remoteCousins = Array.isArray(rc.cousins) && rc.cousins.length === 4
+          ? rc.cousins.map((x, idx) => C.cleanStr(x, 24, `Cousin ${idx + 1}`) || `Cousin ${idx + 1}`)
+          : null;
         remoteCities.push({
           id: cid, name: cname, module: cname,
           dates: C.cleanStr(rc.dates, 28, "Flexible") || "Flexible",
           startDate: C.cleanStr(rc.startDate || rc.start_date, 16, ""),
           endDate: C.cleanStr(rc.endDate || rc.end_date, 16, ""),
           subtitle: C.cleanStr(rc.subtitle, 48, "4 Travelers") || "4 Travelers",
+          cousins: remoteCousins,
           dayMeta: sanitizeDayMeta(rc.dayMeta || rc.day_meta_json)
         });
       }
@@ -898,6 +934,11 @@ function doPost(e) {
         if (!remoteCities.some((c) => c.id === portalMeta.activeCityId)) {
           portalMeta.activeCityId = remoteCities[0].id;
           state = loadCityState(getActiveCity());
+        } else {
+          const matchCity = remoteCities.find((c) => c.id === portalMeta.activeCityId);
+          if (matchCity && matchCity.cousins && C.parseTs(state.updatedAt) === 0) {
+            state.cousins = matchCity.cousins.slice();
+          }
         }
         metaChanged = true;
       }
@@ -909,15 +950,17 @@ function doPost(e) {
   }
 
   async function pullFromRemoteDB(silent = false) {
+    if (runtime.isPulling || (silent && runtime.pendingPush)) return;
     const useLocal = runtime.localBridge;
     const url = C.cleanStr(portalMeta.sheetUrl, 300, "");
     if (!useLocal && !C.isValidAppsScriptUrl(url)) {
       if (!silent) window.TripApp.ui.showToast("Enter your Private Apps Script /exec URL or start server.mjs");
       return;
     }
+    runtime.isPulling = true;
     const city = getActiveCity();
     const targetCityId = city.id === "showcase" ? "" : city.id;
-    window.TripApp.ui.setSyncBadge("syncing", "Querying DB...");
+    if (!silent) window.TripApp.ui.setSyncBadge("syncing", "Fetching Live...");
     try {
       const endpoint = useLocal
         ? `/api/db?action=pull&city_id=${encodeURIComponent(targetCityId || "nainital")}&t=${Date.now()}`
@@ -939,22 +982,25 @@ function doPost(e) {
       const remoteTs = C.parseTs(remote && remote.updatedAt);
       const localTs = C.parseTs(state.updatedAt);
       if (C.isPlainObject(remote) && remote.days && (localTs === 0 || remoteTs > localTs || (!silent && remoteTs >= localTs))) {
-        const keepIdx = state.activeCousinIdx;
+        const keepIdx = getDeviceCousinIdx(activeCity.id, state.activeCousinIdx);
         state = sanitizeState(remote, state);
         state.activeCousinIdx = keepIdx;
         if (activeCity.id !== "showcase") {
           try { localStorage.setItem(getCityStorageKey(activeCity.id), JSON.stringify(state)); } catch (e) {}
         }
         window.TripApp.ui.renderAll();
-        if (!silent) window.TripApp.ui.showToast(`Loaded ${activeCity.name} from Private Sheet DB!`);
+        if (!silent) window.TripApp.ui.showToast(`Live feed updated for ${activeCity.name}!`);
       } else if (!silent) {
         window.TripApp.ui.renderAll();
-        window.TripApp.ui.showToast("Up to date with Private Sheet DB");
+        window.TripApp.ui.showToast("Live feed up to date");
       }
-      window.TripApp.ui.setSyncBadge("live", useLocal ? "Local DB Engine" : "Private Sheet");
+      runtime.lastSyncAt = Date.now();
+      window.TripApp.ui.setSyncBadge("live", useLocal ? "Live · Local DB" : "Live · Sheet DB");
     } catch (err) {
       window.TripApp.ui.setSyncBadge("error", "Offline");
-      if (!silent) window.TripApp.ui.showToast("Could not query Private Sheet — using local cache");
+      if (!silent) window.TripApp.ui.showToast("Could not reach Sheet DB — using local cache");
+    } finally {
+      runtime.isPulling = false;
     }
   }
 
@@ -993,12 +1039,15 @@ function doPost(e) {
         return;
       }
       if (C.isPlainObject(data) && C.isPlainObject(data.counts)) runtime.lastDbCounts = data.counts;
-      window.TripApp.ui.setSyncBadge("live", useLocal ? "Local DB Engine" : "Private Sheet");
+      runtime.lastSyncAt = Date.now();
+      window.TripApp.ui.setSyncBadge("live", useLocal ? "Live · Local DB" : "Live · Sheet DB");
       if (!silent) window.TripApp.ui.showToast(`Saved ${city.name} rows to Private Sheet DB!`);
       if (window.TripApp.uiState.activeTab === "sync") window.TripApp.ui.renderSyncTab();
     } catch (err) {
       window.TripApp.ui.setSyncBadge("error", "Sync Retry");
       if (!silent) window.TripApp.ui.showToast("Save failed — kept in local storage");
+    } finally {
+      runtime.pendingPush = false;
     }
   }
 
@@ -1178,6 +1227,111 @@ function doPost(e) {
     window.TripApp.ui.showToast("Updated stop times using travel durations");
   }
 
+  function updateCousins(nextNames) {
+    if (!Array.isArray(nextNames) || nextNames.length !== 4) return false;
+    const oldList = (state.cousins || []).slice();
+    const cleaned = nextNames.map((n, i) => C.cleanStr(n, 20, oldList[i] || `Cousin ${i + 1}`) || oldList[i] || `Cousin ${i + 1}`);
+    const renameMap = Object.create(null);
+    oldList.forEach((oldN, i) => { if (oldN && cleaned[i] && oldN !== cleaned[i]) renameMap[oldN] = cleaned[i]; });
+    state.cousins = cleaned;
+    if (Object.keys(renameMap).length) {
+      Object.values(state.votes || {}).forEach((v) => {
+        if (Array.isArray(v.up)) v.up = [...new Set(v.up.map((x) => renameMap[x] || x))];
+        if (Array.isArray(v.down)) v.down = [...new Set(v.down.map((x) => renameMap[x] || x))];
+      });
+      (state.notes || []).forEach((n) => {
+        if (renameMap[n.author]) n.author = renameMap[n.author];
+        if (Array.isArray(n.likes)) n.likes = [...new Set(n.likes.map((x) => renameMap[x] || x))];
+      });
+      (state.budget || []).forEach((b) => {
+        if (renameMap[b.paidBy]) b.paidBy = renameMap[b.paidBy];
+      });
+    }
+    saveState(false);
+    return true;
+  }
+
+  function importSharedPayload(hashStr) {
+    if (!hashStr || hashStr.length > C.MAX_STATE_HASH_LEN) return null;
+    const isJoin = hashStr.startsWith("#join=");
+    const isState = hashStr.startsWith("#state=");
+    if (!isJoin && !isState) return null;
+    const rawToken = hashStr.slice(isJoin ? 6 : 7);
+    const decoded = C.decodeB64Url(rawToken);
+    if (!C.isPlainObject(decoded)) return null;
+
+    if (isJoin) {
+      if (C.isValidAppsScriptUrl(decoded.sheetUrl)) portalMeta.sheetUrl = C.cleanStr(decoded.sheetUrl, 300, "");
+      if (typeof decoded.pin === "string" && decoded.pin) portalMeta.accessPin = C.cleanStr(decoded.pin, 32, "");
+      if (C.THEME_PRESETS.includes(decoded.brandPreset)) portalMeta.brandPreset = decoded.brandPreset;
+      if (C.isPlainObject(decoded.cityMeta)) {
+        const cm = decoded.cityMeta;
+        const cid = C.cleanStr(cm.id, 32, "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+        const cname = C.cleanStr(cm.name, 36, "");
+        if (cid && cname) {
+          const nextCity = {
+            id: cid, name: cname, module: cname,
+            dates: C.cleanStr(cm.dates, 28, "Flexible") || "Flexible",
+            startDate: C.cleanStr(cm.startDate, 16, ""),
+            endDate: C.cleanStr(cm.endDate, 16, ""),
+            subtitle: C.cleanStr(cm.subtitle, 48, "4 Travelers") || "4 Travelers",
+            dayMeta: sanitizeDayMeta(cm.dayMeta)
+          };
+          const idx = portalMeta.cities.findIndex((c) => c.id === cid);
+          if (idx === -1) portalMeta.cities.push(nextCity);
+          else portalMeta.cities[idx] = { ...portalMeta.cities[idx], ...nextCity };
+          portalMeta.activeCityId = cid;
+        }
+      } else if (typeof decoded.cityId === "string" && decoded.cityId) {
+        const cid = C.cleanStr(decoded.cityId, 32, "nainital").toLowerCase();
+        if (portalMeta.cities.some((c) => c.id === cid)) portalMeta.activeCityId = cid;
+      }
+      savePortalMeta();
+      const targetCity = getActiveCity();
+      state = loadCityState(targetCity);
+      const snap = C.isPlainObject(decoded.snapshot) ? decoded.snapshot : (Array.isArray(decoded.cousins) ? { ...state, cousins: decoded.cousins, updatedAt: decoded.updatedAt || Date.now() } : null);
+      if (snap) {
+        const merged = sanitizeState(snap, state);
+        if (!snap.days && Array.isArray(decoded.cousins) && decoded.cousins.length === 4) {
+          merged.cousins = decoded.cousins.map((c, i) => C.cleanStr(c, 24, state.cousins[i]) || state.cousins[i]);
+        }
+        merged.activeCousinIdx = getDeviceCousinIdx(targetCity.id, 0);
+        state = merged;
+        saveState(true);
+      }
+      return { ok: true, mode: "join", hasRemote: hasRemoteBackend() };
+    }
+
+    // Legacy / Offline Snapshot (#state=)
+    const snapObj = C.isPlainObject(decoded.state) ? decoded.state : decoded;
+    if (!C.isPlainObject(snapObj) || (!snapObj.days && !snapObj.cousins)) return null;
+    if (C.isPlainObject(decoded.cityMeta)) {
+      const cm = decoded.cityMeta;
+      const cid = C.cleanStr(cm.id, 32, "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+      if (cid && cm.name) {
+        const nextCity = {
+          id: cid, name: C.cleanStr(cm.name, 36, cid), module: C.cleanStr(cm.name, 36, cid),
+          dates: C.cleanStr(cm.dates, 28, "Flexible") || "Flexible",
+          startDate: C.cleanStr(cm.startDate, 16, ""),
+          endDate: C.cleanStr(cm.endDate, 16, ""),
+          subtitle: C.cleanStr(cm.subtitle, 48, "4 Travelers") || "4 Travelers",
+          dayMeta: sanitizeDayMeta(cm.dayMeta)
+        };
+        const idx = portalMeta.cities.findIndex((c) => c.id === cid);
+        if (idx === -1) portalMeta.cities.push(nextCity);
+        else portalMeta.cities[idx] = { ...portalMeta.cities[idx], ...nextCity };
+        portalMeta.activeCityId = cid;
+        savePortalMeta();
+      }
+    }
+    const targetCity = getActiveCity();
+    const cleaned = sanitizeState(snapObj, createDefaultState(targetCity));
+    cleaned.activeCousinIdx = getDeviceCousinIdx(targetCity.id, 0);
+    state = cleaned;
+    saveState(true);
+    return { ok: true, mode: "state", hasRemote: hasRemoteBackend() };
+  }
+
   function mergeDayDuplicates(dayKey, placeId) {
     const T = window.TripApp.travel;
     if (!T || !state.days[dayKey]) return 0;
@@ -1222,6 +1376,11 @@ function doPost(e) {
     updateDayMeta,
     syncDayTimings,
     mergeDayDuplicates,
+    updateCousins,
+    hasPickedDeviceCousin,
+    getDeviceCousinIdx,
+    setDeviceCousinIdx,
+    importSharedPayload,
     lockPrivateVault,
     detectLocalBridge
   };

@@ -50,6 +50,36 @@
     return Number.isFinite(d) ? d : 0;
   }
 
+  function encodeB64Url(obj) {
+    const json = JSON.stringify(obj);
+    let bytes;
+    if (typeof TextEncoder !== "undefined") {
+      bytes = new TextEncoder().encode(json);
+    } else {
+      const bin = unescape(encodeURIComponent(json));
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    }
+    let binStr = "";
+    for (let i = 0; i < bytes.length; i++) binStr += String.fromCharCode(bytes[i]);
+    return btoa(binStr).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function decodeB64Url(str) {
+    if (typeof str !== "string" || !str) return null;
+    const b64 = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
+    const binStr = atob(b64);
+    let json = "";
+    if (typeof TextDecoder !== "undefined") {
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+      json = new TextDecoder().decode(bytes);
+    } else {
+      json = decodeURIComponent(escape(binStr));
+    }
+    return safeJsonParse(json);
+  }
+
   function isValidAppsScriptUrl(raw) {
     const s = cleanStr(raw, 300, "");
     if (!s || !APPS_SCRIPT_URL_RE.test(s)) return false;
@@ -342,7 +372,7 @@
     SAFE_ID_RE, APPS_SCRIPT_URL_RE, DANGEROUS_KEYS, VALID_PLACE_CATS, VALID_CLOSED_DAYS,
     NOTE_TAGS, SWAP_CATS, WIKI_CATS,
     SHOWCASE_CITY, SHOWCASE_PLACES, SHOWCASE_DEFAULT_STATE,
-    isPlainObject, cleanStr, cleanInt, parseTs, isValidAppsScriptUrl,
+    isPlainObject, cleanStr, cleanInt, parseTs, encodeB64Url, decodeB64Url, isValidAppsScriptUrl,
     sanitizePhotoUrl, sanitizeMapsUrl, sanitizeTel, safeJsonParse, esc,
     icon, renderArtwork, hydrateAllVisiblePhotos
   };
