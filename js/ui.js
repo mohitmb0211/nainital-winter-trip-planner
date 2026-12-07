@@ -6,6 +6,7 @@
 
   const C = window.TripApp.cfg;
   const D = window.TripApp.db;
+  const T = window.TripApp.travel;
 
   const uiState = {
     activeTab: "plan",
@@ -15,7 +16,8 @@
     wikiQuery: "",
     noteFilter: "All",
     swapContext: null,
-    swapCat: "All"
+    swapCat: "All",
+    swapSort: "route"
   };
   window.TripApp.uiState = uiState;
 
@@ -288,6 +290,7 @@
 
     const totalMins = stops.reduce((acc, s) => acc + (Number(s.dur) || 0), 0);
     const totalCost = stops.reduce((acc, s) => acc + (Number(s.cost) || 0), 0);
+    const transit = T.computeDayTransit(stops, D.getPlaceById);
     const conflicts = stops.map((s) => getClosureConflict(D.getPlaceById(s.placeId), uiState.activeDay)).filter(Boolean);
 
     el.innerHTML = `
@@ -332,26 +335,32 @@
           ` : ""}
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-          <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 font-mono font-semibold text-slate-700 dark:text-slate-200">
-            ${stops.length} posts · ${(totalMins / 60).toFixed(1)}h
-          </span>
-          <span class="px-2.5 py-1 rounded-full brand-soft font-mono font-semibold brand-text">
-            ~₹${totalCost}/pp · ₹${totalCost * st.cousins.length} group
-          </span>
-          ${conflicts.length === 0
-            ? `<span class="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-1">${C.icon("check", 12)} 0 Closures</span>`
-            : `<span class="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/70 text-[#E11D48] dark:text-rose-300 font-bold flex items-center gap-1">${C.icon("alert", 12)} ${conflicts.length} Alert</span>`
-          }
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 font-mono font-semibold text-slate-700 dark:text-slate-200">
+              ${stops.length} stops · ${T.formatDuration(totalMins)} stay
+            </span>
+            <span class="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950/60 font-mono font-semibold text-sky-700 dark:text-sky-300">
+              +${T.formatDuration(transit.totalTransitMins)} travel (${transit.totalKm} km)
+            </span>
+            <span class="px-2.5 py-1 rounded-full brand-soft font-mono font-semibold brand-text">
+              ~₹${totalCost}/pp · ₹${totalCost * st.cousins.length} group
+            </span>
+            ${conflicts.length === 0
+              ? `<span class="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-1">${C.icon("check", 12)} 0 Closures</span>`
+              : `<span class="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/70 text-[#E11D48] dark:text-rose-300 font-bold flex items-center gap-1">${C.icon("alert", 12)} ${conflicts.length} Alert</span>`
+            }
+          </div>
+          ${stops.length > 1 ? `<button type="button" data-action="sync-day-times" data-day="${C.esc(dayKey)}" title="Recalculate chronological stop times using transit durations" class="px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-teal-500 shrink-0">${C.icon("clock", 12)}<span>Fit Times</span></button>` : ""}
         </div>
       </div>
 
-      <!-- Instagram Feed Cards -->
-      <div class="space-y-4">
+      <!-- Instagram Feed Cards + Point-to-Point Route Connectors -->
+      <div class="space-y-3">
         ${stops.length === 0 ? `
           <div class="p-6 text-center rounded-2xl bg-white dark:bg-[#111827] border border-dashed border-slate-300 dark:border-slate-700 ig-card space-y-2.5">
             <p class="text-sm font-extrabold">No stops in ${C.esc(meta.label)} yet</p>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Add an Instagram-worthy cafe, scenic spot, or experience — AI auto-fills hours & menu.</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Add an Instagram-worthy cafe, scenic spot, or experience — AI auto-fills hours, travel coords & menu.</p>
             <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
               <button type="button" data-action="open-add-spot" class="h-10 px-4 rounded-xl brand-gradient text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
                 ${C.icon("sparkles", 14)}<span>Add Spot with AI</span>
@@ -370,6 +379,9 @@
           const upActive = v.up.includes(cousin);
           const downActive = v.down.includes(cousin);
           const mapsUrl = p.sourceUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + (p.address || city.name))}`;
+          const nextLeg = idx < stops.length - 1 ? transit.legs[idx] : null;
+          const nextP = idx < stops.length - 1 ? D.getPlaceById(stops[idx + 1].placeId) : null;
+          const showTipSeparate = stop.tip && p.famous && stop.tip !== p.famous;
 
           return `
             <article class="ig-card rounded-2xl bg-white dark:bg-[#111827] border ${conflict ? "border-rose-300 dark:border-rose-800" : "border-slate-200/90 dark:border-slate-800"} overflow-hidden">
@@ -383,7 +395,7 @@
                   </span>
                   <div class="min-w-0">
                     <h3 class="text-xs sm:text-sm font-extrabold truncate leading-tight">${C.esc(p.name)}</h3>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${C.esc(p.zone)} · ${C.esc(p.cat)} ${p.rating ? `· ★ ${C.esc(p.rating)}` : ""}</p>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${C.esc(p.zone)} · ${C.esc(p.cat)} ${p.rating ? `· ★ ${C.esc(p.rating)}` : ""} · ~${T.formatDuration(stop.dur)}</p>
                   </div>
                 </div>
                 <button type="button" data-action="open-swap" data-day="${C.esc(dayKey)}" data-idx="${idx}" class="h-8 px-2.5 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 shrink-0 hover:border-teal-500">
@@ -396,6 +408,7 @@
                 ${C.renderArtwork(p, "w-full aspect-[16/10]", false, false)}
                 <div class="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1.5">
                   <span class="px-2.5 py-1 rounded-full bg-slate-950/60 backdrop-blur-sm text-white font-mono text-[11px] font-bold">${C.esc(stop.time)}</span>
+                  <span class="px-2 py-1 rounded-full bg-slate-950/60 backdrop-blur-sm text-teal-200 font-mono text-[10px] font-bold">${T.formatDuration(stop.dur)}</span>
                   ${conflict ? `<span class="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold">${C.esc(conflict)}</span>` : ""}
                 </div>
                 <div class="pointer-events-none absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-950/60 backdrop-blur-sm text-white font-mono text-[11px] font-bold">
@@ -404,7 +417,7 @@
               </div>
 
               <!-- IG Engagement Action Bar -->
-              <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80">
+              <div class="px-3.5 py-2 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80">
                 <div class="flex items-center gap-2">
                   <button type="button" data-action="vote-stop" data-id="${C.esc(stop.uid)}" data-dir="up" class="h-8 px-2.5 rounded-full border text-xs font-bold flex items-center gap-1.5 transition ${upActive ? "bg-rose-500 text-white border-rose-500" : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"}">
                     ${C.icon("heart", 14)}<span>${v.up.length}</span>
@@ -417,20 +430,25 @@
                   </a>
                 </div>
                 <button type="button" data-action="toggle-expand" data-id="${C.esc(stop.uid)}" class="text-xs font-bold brand-text">
-                  ${isExp ? "less" : "more · edit"}
+                  ${isExp ? "less" : "edit · order"}
                 </button>
               </div>
 
-              <!-- IG Caption & Expandable Controls -->
-              <div class="px-3.5 py-2.5 space-y-2 text-xs">
-                <p class="leading-relaxed text-slate-700 dark:text-slate-200">
-                  <span class="font-extrabold mr-1.5">${C.esc(p.zone)}</span>${C.esc(p.famous || stop.tip || p.notes || "Verified stop")}
+              <!-- To-the-Point Spec Strip + Famous & Tip Details -->
+              <div class="px-3.5 py-2.5 space-y-1.5 text-xs">
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">${C.icon("clock", 11)} ${C.esc(p.hours || "Daylight")}</span>
+                  <span class="px-2 py-0.5 rounded-md ${p.closedDay && p.closedDay !== "None" ? "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300" : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"} font-semibold">${p.closedDay && p.closedDay !== "None" ? `Closed: ${C.esc(p.closedDay)}` : "Open Daily"}</span>
+                  ${p.phone ? `<a href="${C.esc(C.sanitizeTel(p.phone))}" class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-slate-600 dark:text-slate-300">${C.esc(p.phone)}</a>` : ""}
+                </div>
+                <p class="leading-relaxed text-slate-800 dark:text-slate-100">
+                  <span class="font-extrabold brand-text mr-1">${p.famous ? "Must Try:" : "Highlight:"}</span>${C.esc(p.famous || stop.tip || p.notes || "Verified stop")}
                 </p>
+                ${showTipSeparate ? `<p class="text-[11px] leading-snug text-slate-500 dark:text-slate-400"><span class="font-bold text-slate-600 dark:text-slate-300">Note:</span> ${C.esc(stop.tip)}</p>` : ""}
                 ${isExp ? `
                   <div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-                      <div><span class="font-bold text-slate-400 uppercase">Hours:</span> ${C.esc(p.hours || "Daylight")}</div>
-                      <div><span class="font-bold text-slate-400 uppercase">Address:</span> ${C.esc(p.address || p.zone)}</div>
+                    <div class="text-[11px] text-slate-600 dark:text-slate-300">
+                      <span class="font-bold text-slate-400 uppercase">Address:</span> ${C.esc(p.address || p.zone)}
                     </div>
                     ${v.up.length ? `<div class="text-[11px] text-rose-500 font-semibold">♥ Liked by ${C.esc(v.up.join(", "))}</div>` : ""}
                     <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -446,6 +464,14 @@
                 ` : ""}
               </div>
             </article>
+            ${nextLeg && nextP ? `
+              <div class="flex items-center justify-center">
+                <div class="px-3 py-1 rounded-full border text-[11px] font-mono font-bold flex items-center gap-1.5 ${nextLeg.isLong ? "bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300" : "bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}">
+                  <span>↓ ${C.esc(nextLeg.label)}</span>
+                  <span class="opacity-65">(${C.esc(p.zone)} → ${C.esc(nextP.zone)})</span>
+                </div>
+              </div>
+            ` : ""}
           `;
         }).join("")}
       </div>
@@ -508,19 +534,30 @@
     showToast("Stop removed");
   }
 
-  // Swap Drawer
+  // Route-Aware Swap Drawer
   function openSwapModal(dayKey, index) {
     const st = D.getState();
     if (!st.days[dayKey]) return;
     uiState.swapContext = { dayKey, index };
     uiState.swapCat = "All";
+    uiState.swapSort = "route";
     const dayNum = Number((dayKey.match(/^(\d{1,2})/) || [1, 1])[1]);
     const meta = D.getDayMeta(dayNum);
-    const curStop = index !== null ? st.days[dayKey][index] : null;
+    const stops = st.days[dayKey] || [];
+    const curStop = index !== null ? stops[index] : null;
     const curPlace = curStop ? D.getPlaceById(curStop.placeId) : null;
+    const prevPlace = index !== null
+      ? (index > 0 ? D.getPlaceById(stops[index - 1].placeId) : null)
+      : (stops.length ? D.getPlaceById(stops[stops.length - 1].placeId) : null);
+    const nextPlace = (index !== null && index < stops.length - 1) ? D.getPlaceById(stops[index + 1].placeId) : null;
 
     document.getElementById("swapModalTitle").textContent = index !== null ? `Swap "${curPlace ? curPlace.name : "Stop"}"` : `Add Stop to ${meta.label} (${meta.date})`;
-    document.getElementById("swapModalSub").textContent = `Closure-checked for ${meta.date}`;
+    const routeCtx = prevPlace && nextPlace
+      ? `Between ${prevPlace.name} → ??? → ${nextPlace.name}`
+      : prevPlace ? `After ${prevPlace.name} · Travel times calculated`
+      : nextPlace ? `Before ${nextPlace.name} · Travel times calculated`
+      : `Closure-checked for ${meta.date}`;
+    document.getElementById("swapModalSub").textContent = routeCtx;
     document.getElementById("swapSearchInput").value = "";
     document.getElementById("swapCatChips").innerHTML = C.SWAP_CATS.map((c) => `
       <button type="button" data-action="set-swap-cat" data-cat="${c}" data-swapcat="${c}" class="px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition ${c === "All" ? "brand-bg text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}">${c}</button>
@@ -542,37 +579,89 @@
   function renderSwapList() {
     if (!uiState.swapContext) return;
     const st = D.getState();
+    const { dayKey, index } = uiState.swapContext;
+    const stops = st.days[dayKey] || [];
     const q = (document.getElementById("swapSearchInput").value || "").toLowerCase().trim();
-    const dayNum = Number((String(uiState.swapContext.dayKey).match(/^(\d{1,2})/) || [1, 1])[1]);
-    const curStop = uiState.swapContext.index !== null ? st.days[uiState.swapContext.dayKey][uiState.swapContext.index] : null;
+    const dayNum = Number((String(dayKey).match(/^(\d{1,2})/) || [1, 1])[1]);
+    const curStop = index !== null ? stops[index] : null;
+    const curPlace = curStop ? D.getPlaceById(curStop.placeId) : null;
     const curCost = curStop ? (Number(curStop.cost) || 0) : 0;
+    const prevPlace = index !== null
+      ? (index > 0 ? D.getPlaceById(stops[index - 1].placeId) : null)
+      : (stops.length ? D.getPlaceById(stops[stops.length - 1].placeId) : null);
+    const nextPlace = (index !== null && index < stops.length - 1) ? D.getPlaceById(stops[index + 1].placeId) : null;
 
-    const matches = D.getAllWikiPlaces().filter((p) => {
+    const rawMatches = D.getAllWikiPlaces().filter((p) => {
       if (uiState.swapCat !== "All" && p.cat !== uiState.swapCat) return false;
       if (q && !`${p.name} ${p.zone} ${p.cat} ${p.famous || ""} ${p.notes}`.toLowerCase().includes(q)) return false;
       return true;
-    });
+    }).map((p) => ({
+      place: p,
+      conflict: getClosureConflict(p, dayNum),
+      routeEval: T.evaluateSwapCandidate(p, prevPlace, nextPlace, curPlace)
+    }));
 
-    document.getElementById("swapModalList").innerHTML = matches.length === 0
+    if (uiState.swapSort === "route") {
+      rawMatches.sort((a, b) => (Boolean(a.conflict) - Boolean(b.conflict)) || (a.routeEval.newMins - b.routeEval.newMins));
+    } else if (uiState.swapSort === "rating") {
+      rawMatches.sort((a, b) => (b.place.rating || 0) - (a.place.rating || 0));
+    } else if (uiState.swapSort === "cost") {
+      rawMatches.sort((a, b) => (a.place.cost || 0) - (b.place.cost || 0));
+    }
+
+    const sortBar = `
+      <div class="flex items-center gap-1.5 pb-1 text-[11px] overflow-x-auto no-scrollbar">
+        <span class="text-slate-400 font-bold shrink-0">Sort:</span>
+        ${[
+          { id: "route", label: "Fastest Route" },
+          { id: "rating", label: "Top Rated" },
+          { id: "cost", label: "Lowest Cost" }
+        ].map((sb) => `<button type="button" data-action="set-swap-sort" data-sort="${sb.id}" class="px-2.5 py-1 rounded-full font-bold shrink-0 ${uiState.swapSort === sb.id ? "brand-soft brand-text" : "bg-slate-100 dark:bg-slate-800 text-slate-500"}">${sb.label}</button>`).join("")}
+      </div>
+    `;
+
+    document.getElementById("swapModalList").innerHTML = sortBar + (rawMatches.length === 0
       ? `<div class="p-6 text-center text-xs text-slate-400">No spots match yet — tap + Add Spot to AI-fill a cafe or attraction.</div>`
-      : matches.map((p) => {
-        const conflict = getClosureConflict(p, dayNum);
+      : rawMatches.map(({ place: p, conflict, routeEval }) => {
         const delta = p.cost - curCost;
-        const deltaLabel = curStop ? (delta === 0 ? "Same cost" : delta > 0 ? `+₹${delta}/pp` : `-₹${Math.abs(delta)}/pp`) : (p.cost > 0 ? `₹${p.cost}/pp` : "Free");
+        const deltaLabel = curStop ? (delta === 0 ? "Same ₹" : delta > 0 ? `+₹${delta}/pp` : `-₹${Math.abs(delta)}/pp`) : (p.cost > 0 ? `₹${p.cost}/pp` : "Free");
+        const transitParts = [];
+        if (routeEval.legIn) transitParts.push(`From ${prevPlace.name}: ${routeEval.legIn.label}`);
+        if (routeEval.legOut) transitParts.push(`To ${nextPlace.name}: ${routeEval.legOut.label}`);
+        const dMin = routeEval.deltaMins;
+        const timeDeltaBadge = prevPlace || nextPlace
+          ? (curPlace
+              ? (dMin < -5 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-mono font-bold">${dMin}m faster</span>`
+                : dMin > 15 ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-mono font-bold">+${dMin}m detour</span>`
+                : `<span class="px-2 py-0.5 rounded-full brand-soft brand-text font-mono font-bold">${dMin >= 0 ? "+" + dMin : dMin}m leg</span>`)
+              : `<span class="px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-mono font-bold">+${T.formatDuration(routeEval.newMins)} drive</span>`)
+          : "";
+
         return `
-          <div class="p-3 rounded-2xl border ${conflict ? "border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/20" : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50"} flex items-center gap-3">
-            ${C.renderArtwork(p, "w-16 h-16 rounded-xl")}
-            <div class="flex-1 min-w-0">
-              <h4 class="text-xs sm:text-sm font-extrabold truncate">${C.esc(p.name)}</h4>
-              <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${C.esc(p.zone)} · ${C.esc(p.cat)} · <span class="font-mono font-semibold">${deltaLabel}</span></div>
-              ${conflict ? `<div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950 text-[#E11D48] dark:text-rose-300 text-[10px] font-bold">${C.icon("alert", 11)} ${C.esc(conflict)}</div>` : ""}
+          <div class="p-3 rounded-2xl border ${conflict ? "border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/20" : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50"} space-y-2">
+            <div class="flex items-start gap-3">
+              ${C.renderArtwork(p, "w-16 h-16 rounded-xl")}
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-1.5">
+                  <h4 class="text-xs sm:text-sm font-extrabold truncate">${C.esc(p.name)}</h4>
+                  ${p.rating ? `<span class="text-[11px] font-mono font-bold text-amber-500 shrink-0">★${C.esc(p.rating)}</span>` : ""}
+                </div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${C.esc(p.zone)} · ${C.esc(p.cat)} · ~${T.formatDuration(routeEval.stayMins)} stay · <span class="font-mono font-semibold">${deltaLabel}</span></div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1 text-[10px]">
+                  ${timeDeltaBadge}
+                  <span class="px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">${C.esc(p.hours || "Daylight")}</span>
+                  ${conflict ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950 text-[#E11D48] dark:text-rose-300 font-bold">${C.icon("alert", 10)} ${C.esc(conflict)}</span>` : ""}
+                </div>
+              </div>
+              <button type="button" data-action="apply-swap" data-id="${C.esc(p.id)}" class="h-9 px-3 rounded-xl ${conflict ? "bg-rose-600 text-white" : "brand-bg text-white"} text-xs font-bold shrink-0">
+                ${uiState.swapContext.index !== null ? "Use" : "Add"}
+              </button>
             </div>
-            <button type="button" data-action="apply-swap" data-id="${C.esc(p.id)}" class="h-9 px-3 rounded-xl ${conflict ? "bg-rose-600 text-white" : "brand-bg text-white"} text-xs font-bold shrink-0">
-              ${uiState.swapContext.index !== null ? "Use" : "Add"}
-            </button>
+            ${transitParts.length ? `<div class="text-[11px] font-mono text-sky-700 dark:text-sky-300 bg-sky-50/70 dark:bg-sky-950/30 px-2.5 py-1 rounded-lg">${C.esc(transitParts.join("  ·  "))}</div>` : ""}
+            <p class="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2"><span class="font-bold">Best:</span> ${C.esc(p.famous || p.notes)}</p>
           </div>
         `;
-      }).join("");
+      }).join(""));
     C.hydrateAllVisiblePhotos();
   }
 
@@ -582,13 +671,14 @@
     if (!p) return;
     const st = D.getState();
     const { dayKey, index } = uiState.swapContext;
+    const suggestedDur = T.estimateSuggestedDuration(p);
     if (index !== null && st.days[dayKey][index]) {
       const old = st.days[dayKey][index];
-      st.days[dayKey][index] = { uid: old.uid, placeId: p.id, time: old.time, dur: old.dur, cost: p.cost, tip: p.notes || p.famous };
-      showToast(`Swapped to ${p.name}`);
+      st.days[dayKey][index] = { uid: old.uid, placeId: p.id, time: old.time, dur: suggestedDur, cost: p.cost, tip: p.notes || p.famous };
+      showToast(`Swapped to ${p.name} (~${T.formatDuration(suggestedDur)} · tap Fit Times to update clocks)`);
     } else {
-      st.days[dayKey].push({ uid: "stop_" + Date.now(), placeId: p.id, time: "Flexible", dur: 60, cost: p.cost, tip: p.notes || p.famous });
-      showToast(`Added ${p.name}`);
+      st.days[dayKey].push({ uid: "stop_" + Date.now(), placeId: p.id, time: "Flexible", dur: suggestedDur, cost: p.cost, tip: p.notes || p.famous });
+      showToast(`Added ${p.name} (~${T.formatDuration(suggestedDur)})`);
     }
     D.saveState();
     closeModal("swapModal");
@@ -659,8 +749,10 @@
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${p.status === "Closed Alert" ? "bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300" : isAlert ? "bg-amber-100 text-[#D97706] dark:bg-amber-950 dark:text-amber-300" : "brand-soft brand-text"}">${C.esc(formatStatusLabel(p.status))}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">~${T.formatDuration(T.estimateSuggestedDuration(p))} stay</span>
                 ${p.closedDay && p.closedDay !== "None" && p.closedDay !== "Closed" ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300">Closed ${C.esc(p.closedDay)}</span>` : ""}
               </div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${C.icon("clock", 11)} ${C.esc(p.hours || "Daylight")}</div>
               <p class="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">${C.esc(p.famous || p.notes)}</p>
             </div>
           </div>
@@ -683,16 +775,25 @@
     const conflict = getClosureConflict(p, uiState.activeDay);
     const dk = D.getActiveDayKey(uiState.activeDay);
     if (!st.days[dk]) st.days[dk] = [];
-    st.days[dk].push({ uid: "wiki_" + Date.now(), placeId: p.id, time: "Flexible", dur: 60, cost: p.cost, tip: p.notes || p.famous });
+    const lastPlace = st.days[dk].length ? D.getPlaceById(st.days[dk][st.days[dk].length - 1].placeId) : null;
+    const leg = lastPlace ? T.estimateTravel(lastPlace, p) : null;
+    st.days[dk].push({ uid: "wiki_" + Date.now(), placeId: p.id, time: "Flexible", dur: T.estimateSuggestedDuration(p), cost: p.cost, tip: p.notes || p.famous });
     D.saveState();
-    showToast(conflict ? `Added to Day ${uiState.activeDay} (${conflict})` : `Saved ${p.name} to Day ${uiState.activeDay}`);
+    const travelNote = leg && leg.mins ? ` · ${leg.label} from ${lastPlace.zone}` : "";
+    showToast(conflict ? `Added to Day ${uiState.activeDay} (${conflict})` : `Saved ${p.name}${travelNote}`);
   }
 
   function openDetailModal(placeId) {
     const p = D.getPlaceById(placeId);
     if (!p) return;
+    const st = D.getState();
     const city = D.getActiveCity();
     const meta = D.getDayMeta(uiState.activeDay, city);
+    const activeStops = st.days[D.getActiveDayKey(uiState.activeDay)] || [];
+    const refStop = activeStops.length ? activeStops[activeStops.length - 1] : null;
+    const refPlace = refStop && refStop.placeId !== p.id ? D.getPlaceById(refStop.placeId) : null;
+    const travelFromRef = refPlace ? T.estimateTravel(refPlace, p) : null;
+    const stayEst = T.formatDuration(T.estimateSuggestedDuration(p));
     const mapsUrl = p.sourceUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + (p.address || city.name))}`;
 
     document.getElementById("detailModalBody").innerHTML = `
@@ -700,6 +801,7 @@
       <div class="space-y-1.5">
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold brand-soft brand-text">${C.esc(formatStatusLabel(p.status))}</span>
+          ${p.extra && p.extra.best_time ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300">Best: ${C.esc(p.extra.best_time)}</span>` : ""}
           ${p.closedDay && p.closedDay !== "None" ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300">Closed: ${C.esc(p.closedDay)}</span>` : ""}
         </div>
         <h2 class="text-lg font-extrabold leading-tight">${C.esc(p.name)}</h2>
@@ -713,6 +815,14 @@
         <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
           <div class="text-[10px] font-bold uppercase text-slate-400">Est. Cost / Person</div>
           <div class="font-mono font-extrabold text-sm brand-text mt-0.5">${p.cost > 0 ? "₹" + p.cost + " / pp" : "Free Entry"}</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Suggested Stay</div>
+          <div class="font-mono font-extrabold mt-0.5">~${stayEst}</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+          <div class="text-[10px] font-bold uppercase text-slate-400">${refPlace ? `From ${C.esc(refPlace.zone)}` : "Zone Belt"}</div>
+          <div class="font-mono font-bold text-sky-700 dark:text-sky-300 mt-0.5">${travelFromRef ? C.esc(travelFromRef.label) : C.esc(p.zone)}</div>
         </div>
       </div>
       ${p.famous ? `
@@ -761,6 +871,7 @@
       </div>
       <form data-submit-action="add-spot" class="space-y-3 text-xs">
         <input id="spotSourceUrl" type="hidden" value="" />
+        <input id="spotExtraJson" type="hidden" value="{}" />
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div><label class="text-[10px] font-bold uppercase text-slate-400">Name *</label><input id="spotName" type="text" maxlength="90" required placeholder="e.g. Revolver Espresso" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" /></div>
           <div><label class="text-[10px] font-bold uppercase text-slate-400">Category</label><select id="spotCat" class="mt-1 w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">${catOptions.map((c) => `<option value="${c}">${c}</option>`).join("")}</select></div>
@@ -818,7 +929,15 @@
       document.getElementById("spotFamous").value = sp.famous;
       document.getElementById("spotNotes").value = sp.notes;
       document.getElementById("spotSourceUrl").value = sp.sourceUrl || "";
-      if (stEl) stEl.textContent = "Auto-filled! Review details and tap Save Spot.";
+      const extraMeta = {};
+      if (Number.isFinite(Number(data.spot.suggested_mins))) extraMeta.suggested_mins = C.cleanInt(data.spot.suggested_mins, 15, 600, 60);
+      if (Number.isFinite(Number(data.spot.lat)) && Number.isFinite(Number(data.spot.lng))) {
+        extraMeta.lat = Number(data.spot.lat);
+        extraMeta.lng = Number(data.spot.lng);
+      }
+      if (data.spot.best_time) extraMeta.best_time = C.cleanStr(data.spot.best_time, 32, "");
+      document.getElementById("spotExtraJson").value = JSON.stringify(extraMeta);
+      if (stEl) stEl.textContent = "Auto-filled with route coords & timing! Review and tap Save Spot.";
       showToast("AI Auto-Filled!");
     } catch (err) {
       if (stEl) stEl.textContent = "Could not reach AI bridge — fill manually below.";
@@ -831,6 +950,8 @@
     e.preventDefault();
     const city = D.getActiveCity();
     const st = D.getState();
+    let parsedExtra = {};
+    try { parsedExtra = C.safeJsonParse(document.getElementById("spotExtraJson").value || "{}") || {}; } catch (err) {}
     const spot = D.sanitizePlace({
       id: "spot_" + Date.now(),
       name: document.getElementById("spotName").value,
@@ -844,6 +965,7 @@
       famous: document.getElementById("spotFamous").value,
       notes: document.getElementById("spotNotes").value,
       sourceUrl: document.getElementById("spotSourceUrl").value,
+      extra: parsedExtra,
       status: "Verified"
     });
     if (!spot) { showToast("Enter a spot name"); return; }
@@ -853,7 +975,7 @@
     if (addDay && addDay.checked) {
       const dk = D.getActiveDayKey(uiState.activeDay);
       if (!st.days[dk]) st.days[dk] = [];
-      st.days[dk].push({ uid: "cust_" + Date.now(), placeId: spot.id, time: "Flexible", dur: 60, cost: spot.cost, tip: spot.notes || spot.famous });
+      st.days[dk].push({ uid: "cust_" + Date.now(), placeId: spot.id, time: "Flexible", dur: T.estimateSuggestedDuration(spot), cost: spot.cost, tip: spot.notes || spot.famous });
     }
     D.saveState();
     closeModal("addSpotModal");

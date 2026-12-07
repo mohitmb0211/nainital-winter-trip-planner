@@ -273,7 +273,7 @@ function enrichSpotWithGemini_(query, city) {
   if (!apiKey) return { ok: false, error: "Set GEMINI_API_KEY in Apps Script Project Settings -> Script Properties." };
   var payload = {
     model: "gemini-4-hydrogen",
-    input: "Research and return verified travel details for this spot or cafe in " + city + ": " + query + ". Fill hours, est. cost per person in INR (integer), phone if available, exact address, famous dishes or activities, practical notes, and closedDay (None, Mon, Tue, Wed, Thu, Fri, Sat, Sun, or Closed).",
+    input: "Research and return verified travel details for this spot or cafe in " + city + ": " + query + ". Fill hours, est. cost per person in INR (integer), phone if available, exact address, famous dishes or activities, practical notes, closedDay (None, Mon, Tue, Wed, Thu, Fri, Sat, Sun, or Closed), suggested_mins (integer stay minutes e.g. 60), best_time (e.g. Morning, Sunset), and approximate lat/lng numbers for route timing.",
     tools: [{ type: "google_search" }, { type: "url_context" }],
     response_format: {
       type: "text", mime_type: "application/json",
@@ -283,7 +283,9 @@ function enrichSpotWithGemini_(query, city) {
           name: { type: "string" }, cat: { type: "string" }, zone: { type: "string" },
           rating: { type: "number" }, closedDay: { type: "string" }, hours: { type: "string" },
           cost: { type: "integer" }, phone: { type: "string" }, address: { type: "string" },
-          status: { type: "string" }, famous: { type: "string" }, notes: { type: "string" }
+          status: { type: "string" }, famous: { type: "string" }, notes: { type: "string" },
+          suggested_mins: { type: "integer" }, best_time: { type: "string" },
+          lat: { type: "number" }, lng: { type: "number" }
         },
         required: ["name", "cat", "zone", "hours", "cost", "address", "famous", "notes"]
       }
@@ -1164,6 +1166,15 @@ function doPost(e) {
     return false;
   }
 
+  function syncDayTimings(dayKey) {
+    const T = window.TripApp.travel;
+    if (!T || !state.days[dayKey]) return;
+    T.rebalanceDayTimings(state.days[dayKey], getPlaceById);
+    saveState();
+    window.TripApp.ui.renderPlanTab();
+    window.TripApp.ui.showToast("Updated stop times using travel durations");
+  }
+
   window.TripApp.db = {
     APPS_SCRIPT_CODE,
     runtime,
@@ -1193,6 +1204,7 @@ function doPost(e) {
     createCity,
     addDayToCity,
     updateDayMeta,
+    syncDayTimings,
     lockPrivateVault,
     detectLocalBridge
   };

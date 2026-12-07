@@ -55,6 +55,8 @@
       case "move-stop": U.moveStop(target.dataset.day, Number(target.dataset.idx), Number(target.dataset.dir)); break;
       case "remove-stop": U.removeStop(target.dataset.day, Number(target.dataset.idx)); break;
       case "set-swap-cat": U.setSwapCat(target.dataset.cat); break;
+      case "set-swap-sort": S.swapSort = target.dataset.sort; U.renderSwapList(); break;
+      case "sync-day-times": D.syncDayTimings(target.dataset.day); break;
       case "apply-swap": U.applySwap(target.dataset.id); break;
       case "set-wiki-cat": S.wikiCat = target.dataset.cat; U.renderWikiTab(); break;
       case "quick-add": U.quickAddToActiveDay(target.dataset.id); break;

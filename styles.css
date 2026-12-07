@@ -491,3 +491,13 @@ img,svg{display:block;vertical-align:middle;}
   .sm\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr));}
   .sm\:col-span-1{grid-column:span 1 / span 1;}
 }
+.bg-sky-50{background-color:#f0f9ff;}
+.bg-sky-50\/70{background-color:rgb(240 249 255 / 0.7);}
+.text-sky-700{color:#0369a1;}
+.dark .dark\:bg-sky-950\/60{background-color:rgb(8 47 73 / 0.6);}
+.dark .dark\:bg-sky-950\/30{background-color:rgb(8 47 73 / 0.3);}
+.text-teal-200{color:#99f6e4;}
+.opacity-65{opacity:0.65;}
+.bg-slate-200\/70{background-color:rgb(226 232 240 / 0.7);}
+.dark .dark\:bg-emerald-950\/70{background-color:rgb(2 44 34 / 0.7);}
+.dark .dark\:bg-amber-950\/70{background-color:rgb(69 26 3 / 0.7);}

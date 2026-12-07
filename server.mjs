@@ -307,7 +307,7 @@ async function handleEnrichSpot(query, city) {
     },
     body: JSON.stringify({
       model: GEMINI_MODEL,
-      input: `Research and return accurate verified travel details for this spot or cafe in ${city}: ${query}. Fill opening hours, estimated cost per person in INR (integer), phone if publicly listed, short address, famous menu dishes or experiences, practical tips, and weekly closedDay (None, Mon, Tue, Wed, Thu, Fri, Sat, Sun, or Closed).`,
+      input: `Research and return accurate verified travel details for this spot or cafe in ${city}: ${query}. Fill opening hours, estimated cost per person in INR (integer), phone if publicly listed, short address, famous menu dishes or experiences, practical tips, weekly closedDay (None, Mon, Tue, Wed, Thu, Fri, Sat, Sun, or Closed), suggested_mins (integer stay minutes e.g. 60), best_time (e.g. Morning, Sunset), and approximate lat/lng coordinates for route travel calculation.`,
       tools: [{ type: "google_search" }, { type: "url_context" }],
       response_format: {
         type: "text",
@@ -318,7 +318,9 @@ async function handleEnrichSpot(query, city) {
             name: { type: "string" }, cat: { type: "string" }, zone: { type: "string" },
             rating: { type: "number" }, closedDay: { type: "string" }, hours: { type: "string" },
             cost: { type: "integer" }, phone: { type: "string" }, address: { type: "string" },
-            status: { type: "string" }, famous: { type: "string" }, notes: { type: "string" }
+            status: { type: "string" }, famous: { type: "string" }, notes: { type: "string" },
+            suggested_mins: { type: "integer" }, best_time: { type: "string" },
+            lat: { type: "number" }, lng: { type: "number" }
           },
           required: ["name", "cat", "zone", "hours", "cost", "address", "famous", "notes"]
         }
