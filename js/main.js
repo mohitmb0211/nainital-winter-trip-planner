@@ -162,7 +162,7 @@
       if (document.visibilityState === "visible" && D.hasRemoteBackend()) {
         D.pullFromRemoteDB(true);
       }
-    }, 10000);
+    }, 3000);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && D.hasRemoteBackend()) D.pullFromRemoteDB(true);
     });

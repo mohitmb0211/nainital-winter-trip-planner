@@ -2005,6 +2005,18 @@
     renderActiveTab();
   }
 
+  function refreshLiveModals() {
+    const activeTag = document.activeElement ? document.activeElement.tagName : "";
+    const isTyping = activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT";
+    if (isTyping) return;
+    const swapM = document.getElementById("swapModal");
+    if (swapM && !swapM.classList.contains("hidden")) renderSwapList();
+    const shareM = document.getElementById("shareModal");
+    if (shareM && !shareM.classList.contains("hidden")) openShareModal();
+    const rosterM = document.getElementById("rosterModal");
+    if (rosterM && !rosterM.classList.contains("hidden")) openRosterModal(false);
+  }
+
   window.TripApp.ui = {
     showToast, copyText, closeModal, setSyncBadge, initTheme, toggleDarkMode,
     applyThemeMeta, renderCityStoriesBar, renderCousinSwitcher, toggleCousinMenu,
@@ -2017,6 +2029,6 @@
     renderBudgetTab, updateBudgetAmount, updateBudgetPayer, toggleBudgetSettled,
     addExpense, togglePacking, addPackingItem, renderSyncTab, saveSheetUrl, saveAccessPin,
     changeThemePreset, openShareModal, copyJoinUrl, copyShareUrl, exportJson,
-    openQuickCallsModal, renderActiveTab, renderAll
+    openQuickCallsModal, renderActiveTab, renderAll, refreshLiveModals
   };
 })();

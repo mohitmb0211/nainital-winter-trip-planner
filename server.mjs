@@ -283,6 +283,7 @@ async function handleSave(body) {
   }
 
   // Upsert _Cities
+  const serverNow = Date.now();
   const cHeaders = ["city_id", "city_name", "dates", "start_date", "end_date", "subtitle", "cousins_json", "day_meta_json", "quick_calls_json", "day3_mode", "active", "updated_at", "activity_json"];
   const otherCities = citiesAll.filter((r) => String(r.city_id).toLowerCase() !== cityId);
   const nextCityRow = {
@@ -290,7 +291,7 @@ async function handleSave(body) {
     start_date: cm.startDate || "", end_date: cm.endDate || "", subtitle: cm.subtitle || "4 Travelers",
     cousins_json: st.cousins || ["Traveler 1", "Traveler 2", "Traveler 3", "Traveler 4"],
     day_meta_json: cm.dayMeta || {}, quick_calls_json: st.quickCalls || [], day3_mode: st.day3Mode || "clear",
-    active: true, updated_at: st.updatedAt || Date.now(),
+    active: true, updated_at: serverNow,
     activity_json: Array.isArray(st.activity) ? st.activity.slice(0, 60) : []
   };
   const cData = [cHeaders, ...[...otherCities, nextCityRow].map((r) => cHeaders.map((h) => h.endsWith("_json") ? JSON.stringify(r[h] ?? (h.includes("meta") ? {} : [])) : (r[h] ?? "")))];
@@ -354,7 +355,7 @@ async function handleSave(body) {
     slot_order: i + 1,
     name: p.name || `Cousin ${i + 1}`,
     aliases_json: Array.isArray(p.aliases) ? p.aliases : [],
-    updated_at: st.updatedAt || Date.now()
+    updated_at: serverNow
   }));
   const prData = [prHeaders, ...[...profilesAll.filter((r) => String(r.city_id).toLowerCase() !== cityId), ...newProfiles].map((r) => prHeaders.map((h) => h.endsWith("_json") ? JSON.stringify(r[h] || []) : (r[h] ?? "")))];
   ops.push({ op: "clear", range: "_Profiles!A1:F100" }, { op: "write", range: `_Profiles!A1:F${prData.length}`, data: prData });
@@ -371,6 +372,7 @@ async function handleSave(body) {
   return {
     ok: true,
     city_id: cityId,
+    updatedAt: serverNow,
     counts: { places: curCityPlacesMap.size, stops: newItin.length, notes: newNotes.length, budget: newBud.length, packing: newPack.length, profiles: newProfiles.length, activity: newActivity.length }
   };
 }

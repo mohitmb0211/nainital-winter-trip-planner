@@ -417,7 +417,7 @@ function doPost(e) {
       }
     }
     var st = parsed.state || parsed.payload;
-    if (parsed.cityMeta || st) upsertCityRegistry_(ss, cityId, parsed.cityMeta, st, st && st.updatedAt ? st.updatedAt : nowMs);
+    if (parsed.cityMeta || st) upsertCityRegistry_(ss, cityId, parsed.cityMeta, st, nowMs);
     if (st) {
       if (Array.isArray(st.customPlaces) && st.customPlaces.length) {
         var pHeaders = ["city_id", "id", "name", "cat", "zone", "rating", "closedDay", "hours", "cost", "phone", "address", "status", "famous", "notes", "sourceUrl", "photo_url", "extra_json"];
@@ -451,14 +451,14 @@ function doPost(e) {
       writePartitionedTable_(ss, "_Packing", ["city_id", "id", "cat", "text", "done"], cityId, st.packing || []);
       var profList = Array.isArray(st.profiles) && st.profiles.length === 4 ? st.profiles : (st.cousins || ["Cousin 1", "Cousin 2", "Cousin 3", "Cousin 4"]).map(function (nm, pi2) { return { id: "p" + (pi2 + 1), slot: pi2, name: nm, aliases: [] }; });
       writePartitionedTable_(ss, "_Profiles", ["city_id", "profile_id", "slot_order", "name", "aliases_json", "updated_at"], cityId, profList.map(function (pr, idx2) {
-        return { profile_id: pr.id || ("p" + (idx2 + 1)), slot_order: idx2 + 1, name: pr.name || ("Cousin " + (idx2 + 1)), aliases_json: pr.aliases || [], updated_at: st.updatedAt || nowMs };
+        return { profile_id: pr.id || ("p" + (idx2 + 1)), slot_order: idx2 + 1, name: pr.name || ("Cousin " + (idx2 + 1)), aliases_json: pr.aliases || [], updated_at: nowMs };
       }));
       writePartitionedTable_(ss, "_Activity", ["city_id", "id", "profile_id", "who", "action", "day_key", "from_name", "to_name", "detail", "clock", "ts"], cityId, (st.activity || []).slice(0, 60).map(function (a) {
         return { id: a.id || "", profile_id: a.profileId || "", who: a.who || "", action: a.action || "", day_key: a.dayKey || "", from_name: a.fromName || "", to_name: a.toName || "", detail: a.detail || "", clock: a.clock || "", ts: a.ts || nowMs };
       }));
     }
     var updated = buildStateFromDB_(ss, cityId, readCities_(ss));
-    return jsonOut_({ ok: true, db_mode: "relational", city_id: cityId, cities: readCities_(ss), counts: updated.counts });
+    return jsonOut_({ ok: true, db_mode: "relational", city_id: cityId, updatedAt: nowMs, cities: readCities_(ss), counts: updated.counts });
   } finally {
     lock.releaseLock();
   }
@@ -471,6 +471,8 @@ function doPost(e) {
     lastDbQueryResult: null,
     lastRemoteSig: "",
     lastSyncAt: 0,
+    lastPushAt: 0,
+    hasUnsentLocal: false,
     isPulling: false,
     pendingPush: false,
     syncPushTimer: null
@@ -892,7 +894,10 @@ function doPost(e) {
 
     if (Array.isArray(raw.profiles) && raw.profiles.length === 4) {
       out.profiles = raw.profiles.map((pr, i) => {
-        const pname = C.cleanStr(pr && pr.name, 24, def.cousins[i]) || def.cousins[i];
+        let pname = C.cleanStr(pr && pr.name, 24, def.cousins[i]) || def.cousins[i];
+        if (Array.isArray(raw.cousins) && raw.cousins[i] && /^Cousin \d+$/.test(pname) && raw.cousins[i] !== pname) {
+          pname = C.cleanStr(raw.cousins[i], 24, pname) || pname;
+        }
         const pid = C.cleanStr(pr && pr.id, 16, `p${i + 1}`) || `p${i + 1}`;
         const aliases = Array.isArray(pr && pr.aliases) ? [...new Set(pr.aliases.slice(0, 12).map((a) => C.cleanStr(a, 24, "")).filter((a) => a && a !== pname))] : [];
         return { id: pid, slot: i, name: pname, aliases };
@@ -1130,10 +1135,11 @@ function doPost(e) {
       try { localStorage.setItem(getCityStorageKey(city.id), JSON.stringify(state)); } catch (e) {}
     }
     if (!skipRemotePush && hasRemoteBackend() && city.id !== "showcase") {
+      runtime.hasUnsentLocal = true;
       runtime.pendingPush = true;
       window.TripApp.ui.setSyncBadge("syncing", "Saving DB...");
       clearTimeout(runtime.syncPushTimer);
-      runtime.syncPushTimer = setTimeout(() => pushToRemoteDB(true), 700);
+      runtime.syncPushTimer = setTimeout(() => pushToRemoteDB(true), 250);
     }
   }
 
@@ -1202,7 +1208,7 @@ function doPost(e) {
         ? `/api/db?action=pull&city_id=${encodeURIComponent(targetCityId || "nainital")}&t=${Date.now()}`
         : `${url}?action=pull&city_id=${encodeURIComponent(targetCityId || "nainital")}${portalMeta.accessPin ? `&pin=${encodeURIComponent(portalMeta.accessPin)}` : ""}&t=${Date.now()}`;
 
-      const res = await fetch(endpoint);
+      const res = await fetch(endpoint, { cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const txt = await res.text();
       const data = C.safeJsonParse(txt);
@@ -1215,19 +1221,32 @@ function doPost(e) {
       applyRemoteRegistry(data);
       const activeCity = getActiveCity();
       const remote = C.isPlainObject(data) ? (data.state || data.payload) : null;
-      const remoteTs = C.parseTs(remote && remote.updatedAt);
+      const sanitizedRemote = C.isPlainObject(remote) && remote.days ? sanitizeState(remote, state) : null;
+      const remoteTs = C.parseTs(sanitizedRemote && sanitizedRemote.updatedAt);
       const localTs = C.parseTs(state.updatedAt);
-      const remoteSig = computeStateSig(remote);
-      const changedSinceLastRemote = Boolean(remoteSig && runtime.lastRemoteSig && remoteSig !== runtime.lastRemoteSig && (Date.now() - localTs > 3500 || localTs === 0));
-      if (C.isPlainObject(remote) && remote.days && (localTs === 0 || remoteTs > localTs || changedSinceLastRemote || (!silent && remoteTs >= localTs))) {
+      const remoteSig = computeStateSig(sanitizedRemote);
+      const localSig = computeStateSig(state);
+      const hasPendingOrJustPushed = runtime.pendingPush || runtime.hasUnsentLocal || (runtime.lastPushAt && Date.now() - runtime.lastPushAt < 1800);
+      const serverChanged = Boolean(remoteSig && runtime.lastRemoteSig && remoteSig !== runtime.lastRemoteSig);
+      const differsFromLocal = Boolean(remoteSig && remoteSig !== localSig);
+      const shouldAdopt = Boolean(sanitizedRemote) && !hasPendingOrJustPushed && (
+        localTs === 0 || remoteTs > localTs || serverChanged || (differsFromLocal && Date.now() - localTs > 4000) || !silent
+      );
+      if (shouldAdopt && differsFromLocal) {
         const keepIdx = getDeviceCousinIdx(activeCity.id, state.activeCousinIdx);
-        state = sanitizeState(remote, state);
+        state = sanitizedRemote;
         state.activeCousinIdx = keepIdx;
         if (activeCity.id !== "showcase") {
           try { localStorage.setItem(getCityStorageKey(activeCity.id), JSON.stringify(state)); } catch (e) {}
         }
         window.TripApp.ui.renderAll();
-        if (!silent) window.TripApp.ui.showToast(`Live feed updated for ${activeCity.name}!`);
+        if (window.TripApp.ui.refreshLiveModals) window.TripApp.ui.refreshLiveModals();
+        const latestAct = Array.isArray(state.activity) && state.activity[0] ? state.activity[0] : null;
+        if (silent && latestAct) {
+          window.TripApp.ui.showToast(`Live update: ${latestAct.who} ${latestAct.action}${latestAct.toName ? ` ${latestAct.toName}` : ""}`);
+        } else if (!silent) {
+          window.TripApp.ui.showToast(`Live feed updated for ${activeCity.name}!`);
+        }
       } else if (!silent) {
         window.TripApp.ui.renderAll();
         window.TripApp.ui.showToast("Live feed up to date");
@@ -1278,6 +1297,14 @@ function doPost(e) {
         return;
       }
       if (C.isPlainObject(data) && C.isPlainObject(data.counts)) runtime.lastDbCounts = data.counts;
+      if (data && data.updatedAt) {
+        state.updatedAt = C.parseTs(data.updatedAt) || state.updatedAt;
+        if (city.id !== "showcase") {
+          try { localStorage.setItem(getCityStorageKey(city.id), JSON.stringify(state)); } catch (e) {}
+        }
+      }
+      runtime.hasUnsentLocal = false;
+      runtime.lastPushAt = Date.now();
       runtime.lastRemoteSig = computeStateSig(state);
       runtime.lastSyncAt = Date.now();
       window.TripApp.ui.setSyncBadge("live", useLocal ? "Live · Local DB" : "Live · Sheet DB");
