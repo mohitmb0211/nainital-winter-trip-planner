@@ -134,6 +134,7 @@ async function handlePull(cityId) {
     endDate: String(r.end_date || ""),
     subtitle: String(r.subtitle || "4 Travelers"),
     cousins: Array.isArray(r.cousins_json) ? r.cousins_json : null,
+    activity: Array.isArray(r.activity_json) ? r.activity_json : [],
     dayMeta: r.day_meta_json && typeof r.day_meta_json === "object" ? r.day_meta_json : {},
     quickCalls: Array.isArray(r.quick_calls_json) ? r.quick_calls_json : [],
     day3Mode: String(r.day3_mode || "clear"),
@@ -151,10 +152,16 @@ async function handlePull(cityId) {
     const dk = String(s.day_key || "1");
     if (!days[dk]) days[dk] = [];
     const uid = String(s.uid || `s_${days[dk].length}`);
-    days[dk].push({
+    const sm = s.meta_json && typeof s.meta_json === "object" ? s.meta_json : {};
+    const stopObj = {
       uid, placeId: String(s.place_id || ""), time: String(s.time || "Flexible"),
       dur: Number(s.dur) || 60, cost: Number(s.cost) || 0, tip: String(s.tip || "")
-    });
+    };
+    if (sm.by) stopObj.by = String(sm.by);
+    if (sm.fromName) stopObj.fromName = String(sm.fromName);
+    if (sm.changedAt) stopObj.changedAt = String(sm.changedAt);
+    if (sm.mergedCount && Number(sm.mergedCount) > 1) stopObj.mergedCount = Number(sm.mergedCount);
+    days[dk].push(stopObj);
     const up = Array.isArray(s.votes_up_json) ? s.votes_up_json : [];
     const down = Array.isArray(s.votes_down_json) ? s.votes_down_json : [];
     if (up.length || down.length) votes[uid] = { up, down };
@@ -188,6 +195,7 @@ async function handlePull(cityId) {
       customPlaces,
       days,
       votes,
+      activity: (cityRow && Array.isArray(cityRow.activity)) ? cityRow.activity : [],
       notes: notesRows.map((n) => ({
         id: String(n.id || ""), author: String(n.author || "Traveler"), tag: String(n.tag || "Idea"),
         scope: String(n.scope || "All Days"), text: String(n.text || ""),
@@ -233,17 +241,18 @@ async function handleSave(body) {
   }
 
   // Upsert _Cities
-  const cHeaders = ["city_id", "city_name", "dates", "start_date", "end_date", "subtitle", "cousins_json", "day_meta_json", "quick_calls_json", "day3_mode", "active", "updated_at"];
+  const cHeaders = ["city_id", "city_name", "dates", "start_date", "end_date", "subtitle", "cousins_json", "day_meta_json", "quick_calls_json", "day3_mode", "active", "updated_at", "activity_json"];
   const otherCities = citiesAll.filter((r) => String(r.city_id).toLowerCase() !== cityId);
   const nextCityRow = {
     city_id: cityId, city_name: cm.name || cityId, dates: cm.dates || "Flexible",
     start_date: cm.startDate || "", end_date: cm.endDate || "", subtitle: cm.subtitle || "4 Travelers",
     cousins_json: st.cousins || ["Traveler 1", "Traveler 2", "Traveler 3", "Traveler 4"],
     day_meta_json: cm.dayMeta || {}, quick_calls_json: st.quickCalls || [], day3_mode: st.day3Mode || "clear",
-    active: true, updated_at: st.updatedAt || Date.now()
+    active: true, updated_at: st.updatedAt || Date.now(),
+    activity_json: Array.isArray(st.activity) ? st.activity.slice(0, 60) : []
   };
   const cData = [cHeaders, ...[...otherCities, nextCityRow].map((r) => cHeaders.map((h) => h.endsWith("_json") ? JSON.stringify(r[h] ?? (h.includes("meta") ? {} : [])) : (r[h] ?? "")))];
-  ops.push({ op: "clear", range: "_Cities!A1:L100" }, { op: "write", range: `_Cities!A1:L${cData.length}`, data: cData });
+  ops.push({ op: "clear", range: "_Cities!A1:M100" }, { op: "write", range: `_Cities!A1:M${cData.length}`, data: cData });
 
   // Merge _Places for cityId cleanly
   const pHeaders = ["city_id", "id", "name", "cat", "zone", "rating", "closedDay", "hours", "cost", "phone", "address", "status", "famous", "notes", "sourceUrl", "photo_url", "extra_json"];
@@ -256,20 +265,25 @@ async function handleSave(body) {
   ops.push({ op: "clear", range: "_Places!A1:Q500" }, { op: "write", range: `_Places!A1:Q${pData.length}`, data: pData });
 
   // Partitioned _Itinerary, _Notes, _Budget, _Packing
-  const iHeaders = ["city_id", "day_key", "slot_order", "uid", "place_id", "time", "dur", "cost", "tip", "votes_up_json", "votes_down_json"];
+  const iHeaders = ["city_id", "day_key", "slot_order", "uid", "place_id", "time", "dur", "cost", "tip", "votes_up_json", "votes_down_json", "meta_json"];
   const newItin = [];
   for (const [dk, stops] of Object.entries(st.days || {})) {
     (stops || []).forEach((s, idx) => {
       const v = (st.votes && st.votes[s.uid]) || {};
+      const meta = {};
+      if (s.by) meta.by = s.by;
+      if (s.fromName) meta.fromName = s.fromName;
+      if (s.changedAt) meta.changedAt = s.changedAt;
+      if (s.mergedCount > 1) meta.mergedCount = s.mergedCount;
       newItin.push({
         city_id: cityId, day_key: dk, slot_order: idx + 1, uid: s.uid, place_id: s.placeId,
         time: s.time, dur: s.dur, cost: s.cost, tip: s.tip,
-        votes_up_json: v.up || [], votes_down_json: v.down || []
+        votes_up_json: v.up || [], votes_down_json: v.down || [], meta_json: meta
       });
     });
   }
-  const iData = [iHeaders, ...[...itinAll.filter((r) => String(r.city_id).toLowerCase() !== cityId), ...newItin].map((r) => iHeaders.map((h) => h.endsWith("_json") ? JSON.stringify(r[h] || []) : (r[h] ?? "")))];
-  ops.push({ op: "clear", range: "_Itinerary!A1:K500" }, { op: "write", range: `_Itinerary!A1:K${iData.length}`, data: iData });
+  const iData = [iHeaders, ...[...itinAll.filter((r) => String(r.city_id).toLowerCase() !== cityId), ...newItin].map((r) => iHeaders.map((h) => h.endsWith("_json") ? JSON.stringify(r[h] ?? (h.includes("meta") ? {} : [])) : (r[h] ?? "")))];
+  ops.push({ op: "clear", range: "_Itinerary!A1:L500" }, { op: "write", range: `_Itinerary!A1:L${iData.length}`, data: iData });
 
   const nHeaders = ["city_id", "id", "author", "tag", "scope", "text", "resolved", "likes_json", "ts"];
   const newNotes = (st.notes || []).map((n) => ({ city_id: cityId, id: n.id, author: n.author, tag: n.tag, scope: n.scope, text: n.text, resolved: !!n.resolved, likes_json: n.likes || [], ts: n.ts || "Now" }));

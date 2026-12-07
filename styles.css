@@ -527,3 +527,7 @@ img,svg{display:block;vertical-align:middle;}
 .dark .dark\:bg-emerald-950\/40{background-color:rgb(2 44 34 / 0.4);}
 .dark .dark\:border-emerald-800\/60{border-color:rgb(6 95 70 / 0.6);}
 .dark .dark\:text-emerald-200{color:#a7f3d0;}
+.opacity-80{opacity:0.8;}
+.text-amber-700{color:#b45309;}
+.last\:border-0:last-child{border-width:0px;}
+.dark .dark\:bg-rose-950\/50{background-color:rgb(76 5 25 / 0.5);}

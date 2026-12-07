@@ -13,6 +13,8 @@
     activeDay: 1,
     expandedUid: null,
     currentStopUid: null,
+    profileFilter: "All",
+    showActivityFeed: false,
     wikiCat: "All",
     wikiQuery: "",
     noteFilter: "All",
@@ -186,6 +188,12 @@
             </button>
           `;
         }).join("")}
+        ${stops.length > 0 && !stops.some((s) => matchesProfileFilter(s, (st.votes && st.votes[s.uid]) || { up: [], down: [] }, uiState.profileFilter)) ? `
+          <div class="p-6 text-center rounded-2xl bg-white dark:bg-[#111827] border border-dashed border-slate-300 dark:border-slate-700 ig-card space-y-2">
+            <p class="text-xs font-bold text-slate-500">No ${uiState.profileFilter === "__changed__" ? "swapped stops" : `picks by ${C.esc(uiState.profileFilter)}`} on ${C.esc(meta.label)} yet.</p>
+            <button type="button" data-action="set-profile-filter" data-profile="All" class="h-8 px-3 rounded-full brand-soft brand-text text-xs font-bold">Show All Stops</button>
+          </div>
+        ` : ""}
       </div>
       <form data-submit-action="save-roster" class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5 text-xs">
         <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Rename All 4 Travelers (${D.hasRemoteBackend() ? "Syncs Live to Sheet DB" : "Saves Locally + in Share Link"})</div>
@@ -270,6 +278,17 @@
     renderNavs();
     renderActiveTab();
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function shortNowClock() {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+
+  function matchesProfileFilter(stop, v, filterVal) {
+    if (!filterVal || filterVal === "All") return true;
+    if (filterVal === "__changed__") return Boolean(stop.fromName);
+    return stop.by === filterVal || (v && Array.isArray(v.up) && v.up.includes(filterVal));
   }
 
   function trafficBadgeHtml(level, note) {
@@ -487,6 +506,60 @@
         </div>
       ` : ""}
 
+      <!-- Profile Picks & Change History Filter Bar -->
+      ${(() => {
+        const pickCounts = Object.create(null);
+        let changedCount = 0;
+        for (const s of stops) {
+          if (s.fromName) changedCount++;
+          const sv = (st.votes && st.votes[s.uid]) || { up: [], down: [] };
+          for (const c of st.cousins) {
+            if (s.by === c || sv.up.includes(c)) pickCounts[c] = (pickCounts[c] || 0) + 1;
+          }
+        }
+        const allLog = Array.isArray(st.activity) ? st.activity : [];
+        const visibleLog = uiState.profileFilter !== "All" && uiState.profileFilter !== "__changed__"
+          ? allLog.filter((a) => a.who === uiState.profileFilter)
+          : allLog;
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 text-[11px]">
+              <button type="button" data-action="set-profile-filter" data-profile="All" class="px-2.5 py-1 rounded-full font-bold shrink-0 ${uiState.profileFilter === "All" ? "brand-bg text-white" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}">All (${stops.length})</button>
+              ${st.cousins.map((c) => {
+                const isMe = c === cousin;
+                const cnt = pickCounts[c] || 0;
+                const act = uiState.profileFilter === c;
+                return `<button type="button" data-action="set-profile-filter" data-profile="${C.esc(c)}" class="px-2.5 py-1 rounded-full font-bold shrink-0 flex items-center gap-1 ${act ? "brand-bg text-white" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}"><span>${isMe ? "★ " : ""}${C.esc(c)}</span><span class="font-mono text-[10px] opacity-80">(${cnt})</span></button>`;
+              }).join("")}
+              <button type="button" data-action="set-profile-filter" data-profile="__changed__" class="px-2.5 py-1 rounded-full font-bold shrink-0 ${uiState.profileFilter === "__changed__" ? "bg-amber-600 text-white" : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-amber-700 dark:text-amber-300"}">Swaps (${changedCount})</button>
+            </div>
+            <button type="button" data-action="toggle-activity-feed" class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0 hover:border-teal-500 border border-slate-200 dark:border-slate-700">
+              ${uiState.showActivityFeed ? "Hide Changes" : `Changes (${allLog.length})`}
+            </button>
+          </div>
+          ${uiState.showActivityFeed ? `
+            <div class="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 ig-card space-y-2 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Live Change Log ${uiState.profileFilter !== "All" && uiState.profileFilter !== "__changed__" ? `· ${C.esc(uiState.profileFilter)}` : "(4 Travelers)"}</span>
+                <span class="text-[10px] text-slate-400">Who changed what → when</span>
+              </div>
+              ${visibleLog.length === 0 ? `<p class="text-[11px] text-slate-400">No changes logged for this filter yet — swap, add, vote, or reorder spots to see live profile history.</p>` : visibleLog.slice(0, 12).map((a) => `
+                <div class="py-1.5 border-b border-slate-100 dark:border-slate-800/80 last:border-0 flex items-start justify-between gap-2">
+                  <div class="leading-snug">
+                    <span class="font-extrabold ${a.who === cousin ? "brand-text" : ""}">${C.esc(a.who)}</span>
+                    <span class="text-slate-500 dark:text-slate-400"> ${C.esc(a.action)} </span>
+                    ${a.fromName && a.toName ? `<span class="line-through opacity-60">${C.esc(a.fromName)}</span> → <strong class="font-bold">${C.esc(a.toName)}</strong>` : a.toName ? `<strong class="font-bold">${C.esc(a.toName)}</strong>` : a.fromName ? `<span class="line-through">${C.esc(a.fromName)}</span>` : ""}
+                    ${a.detail ? `<span class="text-slate-500 dark:text-slate-400"> · ${C.esc(a.detail)}</span>` : ""}
+                    ${a.dayKey ? `<span class="font-mono text-[10px] text-slate-400 ml-1">[D${C.esc(String(a.dayKey).replace("_clear", "").replace("_snow", "B"))}]</span>` : ""}
+                  </div>
+                  <span class="font-mono text-[10px] text-slate-400 shrink-0">${C.esc(a.clock || "")}</span>
+                </div>
+              `).join("")}
+            </div>
+          ` : ""}
+        `;
+      })()}
+
       <!-- Instagram Feed Cards + Point-to-Point Route Connectors -->
       <div class="space-y-3">
         ${stops.length === 0 ? `
@@ -508,6 +581,7 @@
           const conflict = getClosureConflict(p, uiState.activeDay);
           const isExp = uiState.expandedUid === stop.uid;
           const v = (st.votes && st.votes[stop.uid]) || { up: [], down: [] };
+          if (!matchesProfileFilter(stop, v, uiState.profileFilter)) return "";
           const upActive = v.up.includes(cousin);
           const downActive = v.down.includes(cousin);
           const mapsUrl = p.sourceUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + (p.address || city.name))}`;
@@ -528,7 +602,10 @@
                     </span>
                   </span>
                   <div class="min-w-0">
-                    <h3 class="text-xs sm:text-sm font-extrabold truncate leading-tight">${C.esc(p.name)}</h3>
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <h3 class="text-xs sm:text-sm font-extrabold truncate leading-tight">${C.esc(p.name)}</h3>
+                      ${stop.by ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold shrink-0 ${stop.by === cousin ? "brand-text" : "text-slate-600 dark:text-slate-300"}">${stop.by === cousin ? "Mine" : `by ${C.esc(stop.by)}`}</span>` : ""}
+                    </div>
                     <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${C.esc(p.zone)} · ${C.esc(p.cat)} ${p.rating ? `· ★ ${C.esc(p.rating)}` : ""} · ~${T.formatDuration(stop.dur)}</p>
                   </div>
                 </div>
@@ -581,11 +658,23 @@
 
               <!-- To-the-Point Spec Strip + Famous & Tip Details -->
               <div class="px-3.5 py-2.5 space-y-1.5 text-xs">
+                ${stop.fromName ? `
+                  <div class="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] flex items-center justify-between gap-2">
+                    <span><strong class="font-extrabold">${C.esc(stop.by || "Traveler")}</strong> changed <span class="line-through opacity-65">${C.esc(stop.fromName)}</span> → <strong class="font-bold">${C.esc(p.name)}</strong></span>
+                    ${stop.changedAt ? `<span class="font-mono text-[10px] text-amber-700 dark:text-amber-300 shrink-0">${C.esc(stop.changedAt)}</span>` : ""}
+                  </div>
+                ` : ""}
                 <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
                   <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">${C.icon("clock", 11)} ${C.esc(p.hours || "Daylight")}</span>
                   <span class="px-2 py-0.5 rounded-md ${p.closedDay && p.closedDay !== "None" ? "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300" : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"} font-semibold">${p.closedDay && p.closedDay !== "None" ? `Closed: ${C.esc(p.closedDay)}` : "Open Daily"}</span>
                   ${p.phone ? `<a href="${C.esc(C.sanitizeTel(p.phone))}" class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-slate-600 dark:text-slate-300">${C.esc(p.phone)}</a>` : ""}
                 </div>
+                ${(v.up.length || v.down.length) ? `
+                  <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                    ${v.up.length ? `<span class="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 font-bold">♥ Picked: ${C.esc(v.up.join(", "))}</span>` : ""}
+                    ${v.down.length ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold">Pass: ${C.esc(v.down.join(", "))}</span>` : ""}
+                  </div>
+                ` : ""}
                 <p class="leading-relaxed text-slate-800 dark:text-slate-100">
                   <span class="font-extrabold brand-text mr-1">${p.famous ? "Must Try:" : "Highlight:"}</span>${C.esc(p.famous || stop.tip || p.notes || "Verified stop")}
                 </p>
@@ -621,6 +710,12 @@
             ` : ""}
           `;
         }).join("")}
+        ${stops.length > 0 && !stops.some((s) => matchesProfileFilter(s, (st.votes && st.votes[s.uid]) || { up: [], down: [] }, uiState.profileFilter)) ? `
+          <div class="p-6 text-center rounded-2xl bg-white dark:bg-[#111827] border border-dashed border-slate-300 dark:border-slate-700 ig-card space-y-2">
+            <p class="text-xs font-bold text-slate-500">No ${uiState.profileFilter === "__changed__" ? "swapped stops" : `picks by ${C.esc(uiState.profileFilter)}`} on ${C.esc(meta.label)} yet.</p>
+            <button type="button" data-action="set-profile-filter" data-profile="All" class="h-8 px-3 rounded-full brand-soft brand-text text-xs font-bold">Show All Stops</button>
+          </div>
+        ` : ""}
       </div>
 
       <button type="button" data-action="open-swap" data-day="${C.esc(dayKey)}" data-idx="" class="w-full h-12 rounded-2xl border-2 border-dashed border-teal-600/40 dark:border-teal-500/40 brand-text font-extrabold text-sm flex items-center justify-center gap-2 hover:bg-teal-50/60 dark:hover:bg-teal-950/40 transition">
@@ -658,7 +753,13 @@
     const had = v[dir].includes(cousin);
     v.up = v.up.filter((x) => x !== cousin);
     v.down = v.down.filter((x) => x !== cousin);
-    if (!had) v[dir].push(cousin);
+    if (!had) {
+      v[dir].push(cousin);
+      const dk = D.getActiveDayKey(uiState.activeDay);
+      const stopHit = (st.days[dk] || []).find((s) => s.uid === uid);
+      const pl = stopHit ? D.getPlaceById(stopHit.placeId) : null;
+      if (pl) D.recordActivity({ who: cousin, action: dir === "up" ? "picked ♥" : "passed on", dayKey: dk, toName: pl.name });
+    }
     D.saveState();
     renderPlanTab();
   }
@@ -680,7 +781,12 @@
     const arr = D.getState().days[dayKey];
     const target = idx + delta;
     if (!arr || target < 0 || target >= arr.length) return;
+    const movedPlace = D.getPlaceById(arr[idx].placeId);
+    const cousin = getActiveCousin();
+    arr[idx].by = cousin;
+    arr[idx].changedAt = shortNowClock();
     [arr[idx], arr[target]] = [arr[target], arr[idx]];
+    D.recordActivity({ who: cousin, action: "reordered", dayKey, toName: movedPlace ? movedPlace.name : "stop", detail: delta < 0 ? "moved earlier" : "moved later" });
     applyConsecutiveMerge(dayKey);
     D.saveState();
     renderPlanTab();
@@ -689,7 +795,10 @@
   function removeStop(dayKey, idx) {
     const st = D.getState();
     if (!st.days[dayKey] || idx < 0 || idx >= st.days[dayKey].length) return;
+    const oldPlace = D.getPlaceById(st.days[dayKey][idx].placeId);
+    const cousin = getActiveCousin();
     st.days[dayKey].splice(idx, 1);
+    D.recordActivity({ who: cousin, action: "removed", dayKey, fromName: oldPlace ? oldPlace.name : "stop" });
     D.saveState();
     renderPlanTab();
     showToast("Stop removed");
@@ -932,14 +1041,26 @@
     const st = D.getState();
     const { dayKey, index } = uiState.swapContext;
     const suggestedDur = T.estimateSuggestedDuration(p);
+    const cousin = getActiveCousin();
+    const nowClk = shortNowClock();
     let defaultToast = "";
     if (index !== null && st.days[dayKey][index]) {
       const old = st.days[dayKey][index];
-      st.days[dayKey][index] = { uid: old.uid, placeId: p.id, time: old.time, dur: suggestedDur, cost: p.cost, tip: p.notes || p.famous };
-      defaultToast = `Swapped to ${p.name} (~${T.formatDuration(suggestedDur)} · tap Fit Times to update clocks)`;
+      const oldPlace = D.getPlaceById(old.placeId);
+      const prevName = oldPlace ? oldPlace.name : old.placeId;
+      st.days[dayKey][index] = {
+        uid: old.uid, placeId: p.id, time: old.time, dur: suggestedDur, cost: p.cost,
+        tip: p.notes || p.famous, by: cousin, fromName: prevName !== p.name ? prevName : (old.fromName || ""), changedAt: nowClk
+      };
+      D.recordActivity({ who: cousin, action: "swapped", dayKey, fromName: prevName, toName: p.name });
+      defaultToast = `${cousin} swapped ${prevName} → ${p.name} (~${T.formatDuration(suggestedDur)})`;
     } else {
-      st.days[dayKey].push({ uid: "stop_" + Date.now(), placeId: p.id, time: "Flexible", dur: suggestedDur, cost: p.cost, tip: p.notes || p.famous });
-      defaultToast = `Added ${p.name} (~${T.formatDuration(suggestedDur)})`;
+      st.days[dayKey].push({
+        uid: "stop_" + Date.now(), placeId: p.id, time: "Flexible", dur: suggestedDur,
+        cost: p.cost, tip: p.notes || p.famous, by: cousin, changedAt: nowClk
+      });
+      D.recordActivity({ who: cousin, action: "added", dayKey, toName: p.name });
+      defaultToast = `${cousin} added ${p.name} (~${T.formatDuration(suggestedDur)})`;
     }
     const mergedCount = applyConsecutiveMerge(dayKey, p.name);
     if (!mergedCount) showToast(defaultToast);
@@ -1040,7 +1161,9 @@
     if (!st.days[dk]) st.days[dk] = [];
     const lastPlace = st.days[dk].length ? D.getPlaceById(st.days[dk][st.days[dk].length - 1].placeId) : null;
     const leg = lastPlace ? T.estimateTravel(lastPlace, p) : null;
-    st.days[dk].push({ uid: "wiki_" + Date.now(), placeId: p.id, time: "Flexible", dur: T.estimateSuggestedDuration(p), cost: p.cost, tip: p.notes || p.famous });
+    const cousin = getActiveCousin();
+    st.days[dk].push({ uid: "wiki_" + Date.now(), placeId: p.id, time: "Flexible", dur: T.estimateSuggestedDuration(p), cost: p.cost, tip: p.notes || p.famous, by: cousin, changedAt: shortNowClock() });
+    D.recordActivity({ who: cousin, action: "added", dayKey: dk, toName: p.name });
     const mergedCount = applyConsecutiveMerge(dk, p.name);
     D.saveState();
     if (!mergedCount) {
@@ -1312,8 +1435,10 @@
     const addDay = document.getElementById("spotAddToDay");
     if (addDay && addDay.checked) {
       const dk = D.getActiveDayKey(uiState.activeDay);
+      const cousin = getActiveCousin();
       if (!st.days[dk]) st.days[dk] = [];
-      st.days[dk].push({ uid: "cust_" + Date.now(), placeId: spot.id, time: "Flexible", dur: T.estimateSuggestedDuration(spot), cost: spot.cost, tip: spot.notes || spot.famous });
+      st.days[dk].push({ uid: "cust_" + Date.now(), placeId: spot.id, time: "Flexible", dur: T.estimateSuggestedDuration(spot), cost: spot.cost, tip: spot.notes || spot.famous, by: cousin, changedAt: shortNowClock() });
+      D.recordActivity({ who: cousin, action: "added", dayKey: dk, toName: spot.name });
       applyConsecutiveMerge(dk, spot.name);
     }
     D.saveState();

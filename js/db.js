@@ -75,7 +75,13 @@ function writePartitionedTable_(ss, sheetName, defaultHeaders, cityId, newObjs) 
   var sh = ensureSheetHeaders_(ss, sheetName, defaultHeaders);
   var vals = sh.getDataRange().getValues();
   var headers = vals[0].map(function (h) { return String(h || "").trim(); });
-  if (!headers.length || !headers[0]) headers = defaultHeaders.slice();
+  if (!headers.length || !headers[0]) {
+    headers = defaultHeaders.slice();
+  } else {
+    for (var hi = 0; hi < defaultHeaders.length; hi++) {
+      if (headers.indexOf(defaultHeaders[hi]) === -1) headers.push(defaultHeaders[hi]);
+    }
+  }
   var cityCol = headers.indexOf("city_id");
   var kept = [];
   for (var r = 1; r < vals.length; r++) {
@@ -102,6 +108,12 @@ function upsertRowById_(ss, sheetName, defaultHeaders, cityId, obj) {
   var sh = ensureSheetHeaders_(ss, sheetName, defaultHeaders);
   var vals = sh.getDataRange().getValues();
   var headers = vals[0].map(function (h) { return String(h || "").trim(); });
+  for (var hi = 0; hi < defaultHeaders.length; hi++) {
+    if (headers.indexOf(defaultHeaders[hi]) === -1) {
+      headers.push(defaultHeaders[hi]);
+      sh.getRange(1, headers.length).setValue(defaultHeaders[hi]);
+    }
+  }
   var cityCol = headers.indexOf("city_id");
   var idKey = headers.indexOf("id") !== -1 ? "id" : (headers.indexOf("uid") !== -1 ? "uid" : headers[0]);
   var idCol = headers.indexOf(idKey);
@@ -137,6 +149,7 @@ function readCities_(ss) {
       endDate: String(r.end_date || ""),
       subtitle: String(r.subtitle || "4 Travelers"),
       cousins: Array.isArray(r.cousins_json) ? r.cousins_json : null,
+      activity: Array.isArray(r.activity_json) ? r.activity_json : [],
       dayMeta: r.day_meta_json && typeof r.day_meta_json === "object" ? r.day_meta_json : {},
       quickCalls: Array.isArray(r.quick_calls_json) ? r.quick_calls_json : [],
       day3_mode: String(r.day3_mode || "clear"),
@@ -146,7 +159,7 @@ function readCities_(ss) {
 }
 
 function upsertCityRegistry_(ss, cityId, cm, st, nowVal) {
-  var headers = ["city_id", "city_name", "dates", "start_date", "end_date", "subtitle", "cousins_json", "day_meta_json", "quick_calls_json", "day3_mode", "active", "updated_at"];
+  var headers = ["city_id", "city_name", "dates", "start_date", "end_date", "subtitle", "cousins_json", "day_meta_json", "quick_calls_json", "day3_mode", "active", "updated_at", "activity_json"];
   upsertRowById_(ss, "_Cities", headers, cityId, {
     city_id: cityId,
     city_name: (cm && (cm.city_name || cm.name)) || cityId.charAt(0).toUpperCase() + cityId.slice(1),
@@ -159,7 +172,8 @@ function upsertCityRegistry_(ss, cityId, cm, st, nowVal) {
     quick_calls_json: (st && st.quickCalls) || (cm && cm.quickCalls) || [],
     day3_mode: (st && st.day3Mode) || "clear",
     active: true,
-    updated_at: nowVal
+    updated_at: nowVal,
+    activity_json: (st && Array.isArray(st.activity) ? st.activity.slice(0, 60) : [])
   });
 }
 
@@ -210,14 +224,20 @@ function buildStateFromDB_(ss, cityId, citiesList) {
     var dk = String(s.day_key || "1");
     if (!days[dk]) days[dk] = [];
     var uid = String(s.uid || ("s_" + j));
-    days[dk].push({
+    var sm = s.meta_json && typeof s.meta_json === "object" ? s.meta_json : {};
+    var stopObj = {
       uid: uid,
       placeId: String(s.place_id || ""),
       time: String(s.time || "Flexible"),
       dur: Number(s.dur) || 60,
       cost: Number(s.cost) || 0,
       tip: String(s.tip || "")
-    });
+    };
+    if (sm.by) stopObj.by = String(sm.by);
+    if (sm.fromName) stopObj.fromName = String(sm.fromName);
+    if (sm.changedAt) stopObj.changedAt = String(sm.changedAt);
+    if (sm.mergedCount && Number(sm.mergedCount) > 1) stopObj.mergedCount = Number(sm.mergedCount);
+    days[dk].push(stopObj);
     var up = Array.isArray(s.votes_up_json) ? s.votes_up_json : [];
     var down = Array.isArray(s.votes_down_json) ? s.votes_down_json : [];
     if (up.length || down.length) votes[uid] = { up: up, down: down };
@@ -244,6 +264,7 @@ function buildStateFromDB_(ss, cityId, citiesList) {
       customPlaces: places,
       days: days,
       votes: votes,
+      activity: (cityRow && Array.isArray(cityRow.activity)) ? cityRow.activity : [],
       notes: notesQ.rows.map(function (n) {
         return {
           id: String(n.id || ""), author: String(n.author || "Traveler"), tag: String(n.tag || "Idea"),
@@ -381,10 +402,15 @@ function doPost(e) {
         for (var idx = 0; idx < stops.length; idx++) {
           var s = stops[idx];
           var v = (st.votes && st.votes[s.uid]) || {};
-          itinObjs.push({ day_key: dk, slot_order: idx + 1, uid: s.uid, place_id: s.placeId, time: s.time, dur: s.dur, cost: s.cost, tip: s.tip, votes_up_json: v.up || [], votes_down_json: v.down || [] });
+          var stopMeta = {};
+          if (s.by) stopMeta.by = s.by;
+          if (s.fromName) stopMeta.fromName = s.fromName;
+          if (s.changedAt) stopMeta.changedAt = s.changedAt;
+          if (s.mergedCount > 1) stopMeta.mergedCount = s.mergedCount;
+          itinObjs.push({ day_key: dk, slot_order: idx + 1, uid: s.uid, place_id: s.placeId, time: s.time, dur: s.dur, cost: s.cost, tip: s.tip, votes_up_json: v.up || [], votes_down_json: v.down || [], meta_json: stopMeta });
         }
       }
-      writePartitionedTable_(ss, "_Itinerary", ["city_id", "day_key", "slot_order", "uid", "place_id", "time", "dur", "cost", "tip", "votes_up_json", "votes_down_json"], cityId, itinObjs);
+      writePartitionedTable_(ss, "_Itinerary", ["city_id", "day_key", "slot_order", "uid", "place_id", "time", "dur", "cost", "tip", "votes_up_json", "votes_down_json", "meta_json"], cityId, itinObjs);
       writePartitionedTable_(ss, "_Notes", ["city_id", "id", "author", "tag", "scope", "text", "resolved", "likes_json", "ts"], cityId, (st.notes || []).map(function (n) {
         return { id: n.id, author: n.author, tag: n.tag, scope: n.scope, text: n.text, resolved: !!n.resolved, likes_json: n.likes || [], ts: n.ts || "Now" };
       }));
@@ -462,6 +488,26 @@ function doPost(e) {
         subtitle: "Tap + Add Spot (AI) or browse DB spots"
       };
     }
+    if (Array.isArray(raw.activity)) {
+      for (const a of raw.activity.slice(0, 60)) {
+        if (!C.isPlainObject(a)) continue;
+        const who = C.cleanStr(a.who, 24, "");
+        const action = C.cleanStr(a.action, 24, "");
+        if (!who || !action) continue;
+        out.activity.push({
+          id: C.cleanStr(a.id, 48, `act_${out.activity.length}`),
+          who,
+          action,
+          dayKey: C.cleanStr(a.dayKey, 16, "1"),
+          fromName: C.cleanStr(a.fromName, 64, ""),
+          toName: C.cleanStr(a.toName, 64, ""),
+          detail: C.cleanStr(a.detail, 120, ""),
+          clock: C.cleanStr(a.clock, 16, ""),
+          ts: C.parseTs(a.ts)
+        });
+      }
+    }
+
     return out;
   }
 
@@ -494,6 +540,26 @@ function doPost(e) {
         subtitle: C.cleanStr(v.subtitle, 140, "")
       };
     }
+    if (Array.isArray(raw.activity)) {
+      for (const a of raw.activity.slice(0, 60)) {
+        if (!C.isPlainObject(a)) continue;
+        const who = C.cleanStr(a.who, 24, "");
+        const action = C.cleanStr(a.action, 24, "");
+        if (!who || !action) continue;
+        out.activity.push({
+          id: C.cleanStr(a.id, 48, `act_${out.activity.length}`),
+          who,
+          action,
+          dayKey: C.cleanStr(a.dayKey, 16, "1"),
+          fromName: C.cleanStr(a.fromName, 64, ""),
+          toName: C.cleanStr(a.toName, 64, ""),
+          detail: C.cleanStr(a.detail, 120, ""),
+          clock: C.cleanStr(a.clock, 16, ""),
+          ts: C.parseTs(a.ts)
+        });
+      }
+    }
+
     return out;
   }
 
@@ -512,6 +578,26 @@ function doPost(e) {
       }
       if (items.length) out.push({ group: C.cleanStr(sec.group, 50, "Contacts") || "Contacts", items });
     }
+    if (Array.isArray(raw.activity)) {
+      for (const a of raw.activity.slice(0, 60)) {
+        if (!C.isPlainObject(a)) continue;
+        const who = C.cleanStr(a.who, 24, "");
+        const action = C.cleanStr(a.action, 24, "");
+        if (!who || !action) continue;
+        out.activity.push({
+          id: C.cleanStr(a.id, 48, `act_${out.activity.length}`),
+          who,
+          action,
+          dayKey: C.cleanStr(a.dayKey, 16, "1"),
+          fromName: C.cleanStr(a.fromName, 64, ""),
+          toName: C.cleanStr(a.toName, 64, ""),
+          detail: C.cleanStr(a.detail, 120, ""),
+          clock: C.cleanStr(a.clock, 16, ""),
+          ts: C.parseTs(a.ts)
+        });
+      }
+    }
+
     return out;
   }
 
@@ -690,7 +776,8 @@ function doPost(e) {
       votes: {},
       notes: [],
       budget: [],
-      packing: []
+      packing: [],
+      activity: []
     };
 
     if (Array.isArray(raw.cousins) && raw.cousins.length === 4) {
@@ -730,6 +817,12 @@ function doPost(e) {
         };
         const mc = C.cleanInt(s.mergedCount, 1, 20, 1);
         if (mc > 1) cleanStop.mergedCount = mc;
+        const sBy = C.cleanStr(s.by, 24, "");
+        const sFrom = C.cleanStr(s.fromName, 64, "");
+        const sAt = C.cleanStr(s.changedAt, 24, "");
+        if (sBy) cleanStop.by = sBy;
+        if (sFrom) cleanStop.fromName = sFrom;
+        if (sAt) cleanStop.changedAt = sAt;
         cleanStops.push(cleanStop);
       }
       out.days[dk] = cleanStops;
@@ -803,6 +896,26 @@ function doPost(e) {
       }
     } else {
       out.packing = def.packing;
+    }
+
+    if (Array.isArray(raw.activity)) {
+      for (const a of raw.activity.slice(0, 60)) {
+        if (!C.isPlainObject(a)) continue;
+        const who = C.cleanStr(a.who, 24, "");
+        const action = C.cleanStr(a.action, 24, "");
+        if (!who || !action) continue;
+        out.activity.push({
+          id: C.cleanStr(a.id, 48, `act_${out.activity.length}`),
+          who,
+          action,
+          dayKey: C.cleanStr(a.dayKey, 16, "1"),
+          fromName: C.cleanStr(a.fromName, 64, ""),
+          toName: C.cleanStr(a.toName, 64, ""),
+          detail: C.cleanStr(a.detail, 120, ""),
+          clock: C.cleanStr(a.clock, 16, ""),
+          ts: C.parseTs(a.ts)
+        });
+      }
     }
 
     return out;
@@ -1227,6 +1340,31 @@ function doPost(e) {
     window.TripApp.ui.showToast("Updated stop times using travel durations");
   }
 
+  function nowShortClock() {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+
+  function recordActivity(entry) {
+    if (!entry || !entry.action) return null;
+    if (!Array.isArray(state.activity)) state.activity = [];
+    const who = C.cleanStr(entry.who, 24, "") || state.cousins[state.activeCousinIdx] || state.cousins[0] || "Traveler";
+    const item = {
+      id: `act_${Date.now()}_${state.activity.length}`,
+      who,
+      action: C.cleanStr(entry.action, 24, "updated"),
+      dayKey: C.cleanStr(entry.dayKey, 16, ""),
+      fromName: C.cleanStr(entry.fromName, 64, ""),
+      toName: C.cleanStr(entry.toName, 64, ""),
+      detail: C.cleanStr(entry.detail, 120, ""),
+      clock: C.cleanStr(entry.clock, 16, "") || nowShortClock(),
+      ts: Date.now()
+    };
+    state.activity.unshift(item);
+    if (state.activity.length > 60) state.activity.length = 60;
+    return item;
+  }
+
   function updateCousins(nextNames) {
     if (!Array.isArray(nextNames) || nextNames.length !== 4) return false;
     const oldList = (state.cousins || []).slice();
@@ -1239,6 +1377,9 @@ function doPost(e) {
         if (Array.isArray(v.up)) v.up = [...new Set(v.up.map((x) => renameMap[x] || x))];
         if (Array.isArray(v.down)) v.down = [...new Set(v.down.map((x) => renameMap[x] || x))];
       });
+      Object.values(state.days || {}).forEach((stops) => {
+        (stops || []).forEach((s) => { if (renameMap[s.by]) s.by = renameMap[s.by]; });
+      });
       (state.notes || []).forEach((n) => {
         if (renameMap[n.author]) n.author = renameMap[n.author];
         if (Array.isArray(n.likes)) n.likes = [...new Set(n.likes.map((x) => renameMap[x] || x))];
@@ -1246,6 +1387,10 @@ function doPost(e) {
       (state.budget || []).forEach((b) => {
         if (renameMap[b.paidBy]) b.paidBy = renameMap[b.paidBy];
       });
+      (state.activity || []).forEach((a) => {
+        if (renameMap[a.who]) a.who = renameMap[a.who];
+      });
+      recordActivity({ action: "renamed team", detail: cleaned.join(", ") });
     }
     saveState(false);
     return true;
@@ -1338,9 +1483,10 @@ function doPost(e) {
     const res = T.mergeAllSamePlaceStops(state.days[dayKey], state.votes, placeId || null);
     if (!res.mergedPairs) return 0;
     T.rebalanceDayTimings(state.days[dayKey], getPlaceById);
+    const label = placeId ? ((getPlaceById(placeId) || {}).name || "same spot") : `${res.mergedPlaceIds.length} duplicate spot${res.mergedPlaceIds.length > 1 ? "s" : ""}`;
+    recordActivity({ action: "merged", dayKey, toName: label, detail: "Combined duplicate cards on timeline" });
     saveState();
     window.TripApp.ui.renderPlanTab();
-    const label = placeId ? ((getPlaceById(placeId) || {}).name || "same spot") : `${res.mergedPlaceIds.length} duplicate spot${res.mergedPlaceIds.length > 1 ? "s" : ""}`;
     window.TripApp.ui.showToast(`Merged ${label} timeline & synced clocks`);
     return res.mergedPairs;
   }
@@ -1376,6 +1522,7 @@ function doPost(e) {
     updateDayMeta,
     syncDayTimings,
     mergeDayDuplicates,
+    recordActivity,
     updateCousins,
     hasPickedDeviceCousin,
     getDeviceCousinIdx,

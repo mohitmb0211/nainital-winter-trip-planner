@@ -66,6 +66,8 @@
       case "set-swap-sort": S.swapSort = target.dataset.sort; U.renderSwapList(); break;
       case "toggle-swap-viable": S.swapOnlyViable = !S.swapOnlyViable; U.renderSwapList(); break;
       case "reset-swap-time": U.resetSwapDepartTime(); break;
+      case "set-profile-filter": S.profileFilter = target.dataset.profile || "All"; U.renderPlanTab(); break;
+      case "toggle-activity-feed": S.showActivityFeed = !S.showActivityFeed; U.renderPlanTab(); break;
       case "sync-day-times": D.syncDayTimings(target.dataset.day); break;
       case "merge-day-stops": D.mergeDayDuplicates(target.dataset.day); break;
       case "merge-place-day": D.mergeDayDuplicates(target.dataset.day, target.dataset.id); break;

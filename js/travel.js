@@ -449,7 +449,7 @@
     }
 
     mergeVotesForUids(votesMap, stopA.uid, stopB.uid);
-    return {
+    const out = {
       uid: stopA.uid,
       placeId: stopA.placeId,
       time,
@@ -458,6 +458,13 @@
       tip,
       mergedCount: (Number(stopA.mergedCount) || 1) + (Number(stopB.mergedCount) || 1)
     };
+    const by = stopB.by || stopA.by;
+    const fromName = stopB.fromName || stopA.fromName;
+    const changedAt = stopB.changedAt || stopA.changedAt;
+    if (by) out.by = by;
+    if (fromName) out.fromName = fromName;
+    if (changedAt) out.changedAt = changedAt;
+    return out;
   }
 
   function mergeConsecutiveStops(stops, votesMap) {
