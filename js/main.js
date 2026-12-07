@@ -44,18 +44,22 @@
       case "open-quick-calls": U.openQuickCallsModal(); break;
       case "toggle-dark-mode": U.toggleDarkMode(); break;
       case "close-modal": U.closeModal(target.dataset.modal); break;
-      case "open-detail": U.openDetailModal(target.dataset.id); break;
+      case "open-detail": U.openDetailModal(target.dataset.id, target.dataset.idx !== undefined && target.dataset.idx !== "" ? Number(target.dataset.idx) : null, target.dataset.day || null); break;
       case "select-day": U.selectDay(Number(target.dataset.day)); break;
       case "add-day": D.addDayToCity(); break;
       case "open-edit-day": U.openEditDayModal(Number(target.dataset.day)); break;
       case "set-day3-mode": U.setDay3Mode(target.dataset.mode); break;
       case "toggle-expand": U.toggleStopExpand(target.dataset.id); break;
       case "vote-stop": U.voteStop(target.dataset.id, target.dataset.dir); break;
+      case "set-current-stop": U.setCurrentStop(target.dataset.id); break;
       case "open-swap": U.openSwapModal(target.dataset.day, target.dataset.idx === "" ? null : Number(target.dataset.idx)); break;
+      case "open-swap-from-detail": U.closeModal("detailModal"); U.openSwapModal(target.dataset.day, target.dataset.idx === "" ? null : Number(target.dataset.idx)); break;
       case "move-stop": U.moveStop(target.dataset.day, Number(target.dataset.idx), Number(target.dataset.dir)); break;
       case "remove-stop": U.removeStop(target.dataset.day, Number(target.dataset.idx)); break;
       case "set-swap-cat": U.setSwapCat(target.dataset.cat); break;
       case "set-swap-sort": S.swapSort = target.dataset.sort; U.renderSwapList(); break;
+      case "toggle-swap-viable": S.swapOnlyViable = !S.swapOnlyViable; U.renderSwapList(); break;
+      case "reset-swap-time": U.resetSwapDepartTime(); break;
       case "sync-day-times": D.syncDayTimings(target.dataset.day); break;
       case "merge-day-stops": D.mergeDayDuplicates(target.dataset.day); break;
       case "merge-place-day": D.mergeDayDuplicates(target.dataset.day, target.dataset.id); break;
@@ -86,6 +90,7 @@
   document.addEventListener("input", (e) => {
     const act = e.target && e.target.dataset ? e.target.dataset.inputAction : "";
     if (act === "swap-search") U.renderSwapList();
+    else if (act === "swap-depart-time") U.setSwapDepartTime(e.target.value);
     else if (act === "wiki-search") {
       S.wikiQuery = e.target.value;
       U.renderWikiCardsOnly();

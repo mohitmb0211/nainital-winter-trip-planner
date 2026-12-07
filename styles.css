@@ -503,3 +503,18 @@ img,svg{display:block;vertical-align:middle;}
 .dark .dark\:bg-amber-950\/70{background-color:rgb(69 26 3 / 0.7);}
 .bg-teal-600\/90{background-color:rgb(13 148 136 / 0.9);}
 .hover\:border-amber-500:hover{border-color:#f59e0b;}
+.w-2\.5{width:0.625rem;}
+.h-2\.5{height:0.625rem;}
+.bg-white\/80{background-color:rgb(255 255 255 / 0.8);}
+.bg-emerald-600{background-color:#059669;}
+.border-emerald-600{border-color:#059669;}
+.border-emerald-500{border-color:#10b981;}
+.bg-amber-50\/30{background-color:rgb(255 251 235 / 0.3);}
+.border-sky-200\/80{border-color:rgb(186 230 253 / 0.8);}
+.dark .dark\:bg-slate-800\/70{background-color:rgb(30 41 59 / 0.7);}
+.dark .dark\:bg-slate-900\/70{background-color:rgb(15 23 42 / 0.7);}
+.dark .dark\:border-slate-700\/80{border-color:rgb(51 65 85 / 0.8);}
+.dark .dark\:border-sky-800\/50{border-color:rgb(7 89 133 / 0.5);}
+.dark .dark\:border-emerald-600{border-color:#059669;}
+.dark .dark\:bg-amber-950\/10{background-color:rgb(69 26 3 / 0.1);}
+.dark .dark\:border-amber-800\/70{border-color:rgb(146 64 14 / 0.7);}

@@ -12,12 +12,15 @@
     activeTab: "plan",
     activeDay: 1,
     expandedUid: null,
+    currentStopUid: null,
     wikiCat: "All",
     wikiQuery: "",
     noteFilter: "All",
     swapContext: null,
+    swapDepartMins: null,
+    swapOnlyViable: false,
     swapCat: "All",
-    swapSort: "route"
+    swapSort: "fit"
   };
   window.TripApp.uiState = uiState;
 
@@ -237,6 +240,75 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function trafficBadgeHtml(level, note) {
+    const t = C.esc(note || "");
+    if (level === "Heavy") return `<span title="${t}" class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-bold">Peak traffic</span>`;
+    if (level === "Moderate") return `<span title="${t}" class="px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-semibold">Mod traffic</span>`;
+    if (level === "Night") return `<span title="${t}" class="px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Night cabs</span>`;
+    return `<span title="${t}" class="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold">Smooth</span>`;
+  }
+
+  function verdictBadgeHtml(verdict, label) {
+    if (verdict === "avoid") return `<span class="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950 text-[#E11D48] dark:text-rose-300 font-extrabold">✕ ${C.esc(label || "Cannot Swap")}</span>`;
+    if (verdict === "tight") return `<span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-extrabold">⚠ ${C.esc(label || "Tight Fit")}</span>`;
+    return `<span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-extrabold">✓ ${C.esc(label || "Can Swap")}</span>`;
+  }
+
+  function resolveHereAnchor(stops) {
+    if (!Array.isArray(stops) || stops.length === 0) return null;
+    if (uiState.currentStopUid) {
+      const idx = stops.findIndex((s) => s.uid === uiState.currentStopUid);
+      if (idx !== -1) return { stop: stops[idx], idx, place: D.getPlaceById(stops[idx].placeId), pinned: true };
+    }
+    const now = new Date();
+    const nowM = now.getHours() * 60 + now.getMinutes();
+    for (let i = 0; i < stops.length; i++) {
+      const w = T.parseTimeWindow(stops[i].time);
+      if (w && nowM >= w.start && (w.end === null || nowM <= w.end)) {
+        return { stop: stops[i], idx: i, place: D.getPlaceById(stops[i].placeId), pinned: false };
+      }
+    }
+    return { stop: stops[0], idx: 0, place: D.getPlaceById(stops[0].placeId), pinned: false };
+  }
+
+  function getDefaultSlotDepartMins(stops, index) {
+    if (!Array.isArray(stops) || stops.length === 0) return 9 * 60;
+    const transit = T.computeDayTransit(stops, D.getPlaceById);
+    if (index === null || index === undefined) {
+      const last = stops[stops.length - 1];
+      const w = T.parseTimeWindow(last.time);
+      if (w) return w.end !== null ? w.end : w.start + (Number(last.dur) || 60);
+      if (transit.legs.length) {
+        const lastLeg = transit.legs[transit.legs.length - 1];
+        return lastLeg.arriveMins + (Number(last.dur) || 60);
+      }
+      return 9 * 60;
+    }
+    if (index > 0 && stops[index - 1]) {
+      const prev = stops[index - 1];
+      const wPrev = T.parseTimeWindow(prev.time);
+      if (wPrev) return wPrev.end !== null ? wPrev.end : wPrev.start + (Number(prev.dur) || 60);
+      if (transit.legs[index - 1]) return transit.legs[index - 1].departMins;
+    }
+    const cur = stops[index];
+    const wCur = cur ? T.parseTimeWindow(cur.time) : null;
+    return wCur ? wCur.start : 9 * 60;
+  }
+
+  function setCurrentStop(uid) {
+    uiState.currentStopUid = uiState.currentStopUid === uid ? null : uid;
+    renderPlanTab();
+    if (uiState.currentStopUid) {
+      const st = D.getState();
+      const stops = st.days[D.getActiveDayKey(uiState.activeDay)] || [];
+      const hit = stops.find((s) => s.uid === uid);
+      const p = hit ? D.getPlaceById(hit.placeId) : null;
+      showToast(`Pinned position at ${p ? p.name : "stop"} — Swap & Details route from here`);
+    } else {
+      showToast("Cleared current position pin");
+    }
+  }
+
   function formatStatusLabel(status) {
     switch (status) {
       case "Verified": return "Open";
@@ -295,6 +367,10 @@
     const placeCounts = Object.create(null);
     for (const s of stops) placeCounts[s.placeId] = (placeCounts[s.placeId] || 0) + 1;
     const duplicateSpotsCount = Object.values(placeCounts).filter((n) => n > 1).length;
+    const hereAnchor = resolveHereAnchor(stops);
+    const anchorTransitTraffic = hereAnchor && hereAnchor.place
+      ? T.getTrafficProfile(getDefaultSlotDepartMins(stops, hereAnchor.idx + 1), hereAnchor.place, stops[hereAnchor.idx + 1] ? D.getPlaceById(stops[hereAnchor.idx + 1].placeId) : hereAnchor.place)
+      : null;
 
     el.innerHTML = `
       ${renderVaultBanner()}
@@ -361,6 +437,24 @@
         </div>
       </div>
 
+      <!-- Live Position & Traffic Strip -->
+      ${hereAnchor && hereAnchor.place ? `
+        <div class="px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs ig-card">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 animate-pulse"></span>
+            <div class="min-w-0 truncate">
+              <span class="font-bold text-slate-500 dark:text-slate-400 mr-1">${hereAnchor.pinned ? "Here Now:" : "Active Point:"}</span>
+              <span class="font-extrabold">${C.esc(hereAnchor.place.name)}</span>
+              <span class="font-mono text-[11px] text-slate-500 ml-1">(${C.esc(hereAnchor.stop.time)})</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${anchorTransitTraffic ? trafficBadgeHtml(anchorTransitTraffic.level, anchorTransitTraffic.note) : ""}
+            ${hereAnchor.idx + 1 < stops.length ? `<button type="button" data-action="open-swap" data-day="${C.esc(dayKey)}" data-idx="${hereAnchor.idx + 1}" class="px-2.5 py-1 rounded-full brand-soft brand-text text-[11px] font-bold flex items-center gap-1">${C.icon("swap", 11)}<span>Swap Next</span></button>` : ""}
+          </div>
+        </div>
+      ` : ""}
+
       <!-- Instagram Feed Cards + Point-to-Point Route Connectors -->
       <div class="space-y-3">
         ${stops.length === 0 ? `
@@ -389,12 +483,13 @@
           const nextP = idx < stops.length - 1 ? D.getPlaceById(stops[idx + 1].placeId) : null;
           const showTipSeparate = stop.tip && p.famous && stop.tip !== p.famous;
           const isDuplicateOnDay = (placeCounts[stop.placeId] || 0) > 1;
+          const isHereNow = hereAnchor && hereAnchor.stop.uid === stop.uid && hereAnchor.pinned;
 
           return `
-            <article class="ig-card rounded-2xl bg-white dark:bg-[#111827] border ${conflict ? "border-rose-300 dark:border-rose-800" : "border-slate-200/90 dark:border-slate-800"} overflow-hidden">
+            <article class="ig-card rounded-2xl bg-white dark:bg-[#111827] border ${conflict ? "border-rose-300 dark:border-rose-800" : isHereNow ? "border-emerald-500 dark:border-emerald-600" : "border-slate-200/90 dark:border-slate-800"} overflow-hidden">
               <!-- IG Post Header -->
               <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" data-action="open-detail" data-id="${C.esc(p.id)}">
+                <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" data-action="open-detail" data-id="${C.esc(p.id)}" data-day="${C.esc(dayKey)}" data-idx="${idx}">
                   <span class="story-ring shrink-0">
                     <span class="w-8 h-8 rounded-full border-2 border-white dark:border-[#111827] brand-gradient text-white text-xs font-extrabold flex items-center justify-center">
                       ${C.esc((p.zone || p.cat || "S").charAt(0).toUpperCase())}
@@ -418,7 +513,7 @@
               </div>
 
               <!-- Edge-to-Edge IG Photo Canvas + Glassmorphic Overlays -->
-              <div class="relative cursor-pointer" data-action="open-detail" data-id="${C.esc(p.id)}">
+              <div class="relative cursor-pointer" data-action="open-detail" data-id="${C.esc(p.id)}" data-day="${C.esc(dayKey)}" data-idx="${idx}">
                 ${C.renderArtwork(p, "w-full aspect-[16/10]", false, false)}
                 <div class="pointer-events-none absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5">
                   <span class="px-2.5 py-1 rounded-full bg-slate-950/60 backdrop-blur-sm text-white font-mono text-[11px] font-bold">${C.esc(stop.time)}</span>
@@ -443,6 +538,9 @@
                   <a href="${C.esc(mapsUrl)}" target="_blank" rel="noopener noreferrer" title="Open Maps" class="h-8 px-2.5 rounded-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 flex items-center gap-1 text-xs font-bold">
                     ${C.icon("pin", 13)}<span>Map</span>
                   </a>
+                  <button type="button" data-action="set-current-stop" data-id="${C.esc(stop.uid)}" title="Mark as your live current location for swap & traffic estimates" class="h-8 px-2.5 rounded-full border text-[11px] font-bold flex items-center gap-1 transition ${isHereNow ? "bg-emerald-600 text-white border-emerald-600" : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"}">
+                    <span>${isHereNow ? "● Here" : "Pin Here"}</span>
+                  </button>
                 </div>
                 <button type="button" data-action="toggle-expand" data-id="${C.esc(stop.uid)}" class="text-xs font-bold brand-text">
                   ${isExp ? "less" : "edit · order"}
@@ -480,11 +578,13 @@
               </div>
             </article>
             ${nextLeg && nextP ? `
-              <div class="flex items-center justify-center">
-                <div class="px-3 py-1 rounded-full border text-[11px] font-mono font-bold flex items-center gap-1.5 ${nextLeg.isLong ? "bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300" : "bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}">
-                  <span>↓ ${C.esc(nextLeg.label)}</span>
-                  <span class="opacity-65">(${C.esc(p.zone)} → ${C.esc(nextP.zone)})</span>
+              <div class="flex flex-col items-center gap-1">
+                <div class="px-3 py-1 rounded-full border text-[11px] font-mono font-bold flex flex-wrap items-center justify-center gap-1.5 ${nextLeg.isLong || nextLeg.trafficLevel === "Heavy" ? "bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300" : "bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}">
+                  <span>↓ ${C.esc(nextLeg.departClock || "")} · ${C.esc(nextLeg.label)}</span>
+                  ${nextLeg.arriveClock ? `<span class="opacity-65">→ ${C.esc(nextLeg.arriveClock)}</span>` : ""}
+                  ${trafficBadgeHtml(nextLeg.trafficLevel, nextLeg.trafficNote)}
                 </div>
+                ${nextLeg.trafficNote && nextLeg.mode === "cab" ? `<div class="text-[10px] text-slate-500 dark:text-slate-400 text-center">${C.esc(p.zone)} → ${C.esc(nextP.zone)} · ${C.esc(nextLeg.trafficNote)}</div>` : ""}
               </div>
             ` : ""}
           `;
@@ -563,13 +663,45 @@
     showToast("Stop removed");
   }
 
-  // Route-Aware Swap Drawer
+  function updateSwapTrafficHeader(prevPlace, nextPlace) {
+    const pillEl = document.getElementById("swapLiveTrafficPill");
+    if (!pillEl) return;
+    const dep = Number.isFinite(uiState.swapDepartMins) ? uiState.swapDepartMins : 9 * 60;
+    const tp = T.getTrafficProfile(dep, prevPlace, nextPlace || prevPlace);
+    pillEl.innerHTML = `${trafficBadgeHtml(tp.level, tp.note)} <span class="text-[10px] text-slate-500 dark:text-slate-400 truncate">${C.esc(tp.note)}</span>`;
+  }
+
+  function setSwapDepartTime(hhmm) {
+    const mins = T.parseStartMins(hhmm);
+    if (mins === null) return;
+    uiState.swapDepartMins = mins;
+    if (uiState.swapContext) {
+      const stops = D.getState().days[uiState.swapContext.dayKey] || [];
+      const { index } = uiState.swapContext;
+      const prevPlace = index !== null ? (index > 0 ? D.getPlaceById(stops[index - 1].placeId) : null) : (stops.length ? D.getPlaceById(stops[stops.length - 1].placeId) : null);
+      const nextPlace = (index !== null && index < stops.length - 1) ? D.getPlaceById(stops[index + 1].placeId) : null;
+      updateSwapTrafficHeader(prevPlace, nextPlace);
+    }
+    renderSwapList();
+  }
+
+  function resetSwapDepartTime() {
+    if (!uiState.swapContext) return;
+    const stops = D.getState().days[uiState.swapContext.dayKey] || [];
+    uiState.swapDepartMins = getDefaultSlotDepartMins(stops, uiState.swapContext.index);
+    const inp = document.getElementById("swapDepartInput");
+    if (inp) inp.value = T.formatClock(uiState.swapDepartMins);
+    setSwapDepartTime(T.formatClock(uiState.swapDepartMins));
+  }
+
+  // Route-Aware Swap & Feasibility Drawer
   function openSwapModal(dayKey, index) {
     const st = D.getState();
     if (!st.days[dayKey]) return;
     uiState.swapContext = { dayKey, index };
     uiState.swapCat = "All";
-    uiState.swapSort = "route";
+    uiState.swapSort = "fit";
+    uiState.swapOnlyViable = false;
     const dayNum = Number((dayKey.match(/^(\d{1,2})/) || [1, 1])[1]);
     const meta = D.getDayMeta(dayNum);
     const stops = st.days[dayKey] || [];
@@ -578,15 +710,39 @@
     const prevPlace = index !== null
       ? (index > 0 ? D.getPlaceById(stops[index - 1].placeId) : null)
       : (stops.length ? D.getPlaceById(stops[stops.length - 1].placeId) : null);
-    const nextPlace = (index !== null && index < stops.length - 1) ? D.getPlaceById(stops[index + 1].placeId) : null;
+    const nextStop = (index !== null && index < stops.length - 1) ? stops[index + 1] : null;
+    const nextPlace = nextStop ? D.getPlaceById(nextStop.placeId) : null;
+    const hereAnchor = resolveHereAnchor(stops);
+    uiState.swapDepartMins = getDefaultSlotDepartMins(stops, index);
 
     document.getElementById("swapModalTitle").textContent = index !== null ? `Swap "${curPlace ? curPlace.name : "Stop"}"` : `Add Stop to ${meta.label} (${meta.date})`;
     const routeCtx = prevPlace && nextPlace
-      ? `Between ${prevPlace.name} → ??? → ${nextPlace.name}`
-      : prevPlace ? `After ${prevPlace.name} · Travel times calculated`
-      : nextPlace ? `Before ${nextPlace.name} · Travel times calculated`
-      : `Closure-checked for ${meta.date}`;
+      ? `From ${prevPlace.name} → [?] → Before ${nextPlace.name}`
+      : prevPlace ? `Coming from ${prevPlace.name}`
+      : nextPlace ? `Before ${nextPlace.name}`
+      : `Planning ${meta.label} (${meta.date})`;
     document.getElementById("swapModalSub").textContent = routeCtx;
+
+    const ctxBar = document.getElementById("swapContextBar");
+    if (ctxBar) {
+      const nextStartStr = nextStop ? nextStop.time : "";
+      ctxBar.innerHTML = `
+        <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-1.5 text-[11px]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="font-bold text-slate-400 uppercase text-[10px]">Depart At</span>
+              <input id="swapDepartInput" data-input-action="swap-depart-time" type="time" value="${C.esc(T.formatClock(uiState.swapDepartMins))}" class="h-7 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold text-xs" />
+              <button type="button" data-action="reset-swap-time" class="px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-200">Slot</button>
+            </div>
+            ${hereAnchor && hereAnchor.place ? `<span class="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 truncate">${hereAnchor.pinned ? "Pinned:" : "Pos:"} ${C.esc(hereAnchor.place.name)}</span>` : ""}
+          </div>
+          <div id="swapLiveTrafficPill" class="flex flex-wrap items-center gap-1.5"></div>
+          ${nextPlace ? `<div class="text-[10px] text-slate-500 dark:text-slate-400">Must reach <span class="font-bold text-slate-700 dark:text-slate-200">${C.esc(nextPlace.name)}</span> (${C.esc(nextStartStr || "flexible")})</div>` : ""}
+        </div>
+      `;
+      updateSwapTrafficHeader(prevPlace, nextPlace);
+    }
+
     document.getElementById("swapSearchInput").value = "";
     document.getElementById("swapCatChips").innerHTML = C.SWAP_CATS.map((c) => `
       <button type="button" data-action="set-swap-cat" data-cat="${c}" data-swapcat="${c}" class="px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition ${c === "All" ? "brand-bg text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}">${c}</button>
@@ -618,19 +774,31 @@
     const prevPlace = index !== null
       ? (index > 0 ? D.getPlaceById(stops[index - 1].placeId) : null)
       : (stops.length ? D.getPlaceById(stops[stops.length - 1].placeId) : null);
-    const nextPlace = (index !== null && index < stops.length - 1) ? D.getPlaceById(stops[index + 1].placeId) : null;
+    const nextStop = (index !== null && index < stops.length - 1) ? stops[index + 1] : null;
+    const nextPlace = nextStop ? D.getPlaceById(nextStop.placeId) : null;
+    const nextStopStartMins = nextStop ? T.parseStartMins(nextStop.time) : null;
+    const depMins = Number.isFinite(uiState.swapDepartMins) ? uiState.swapDepartMins : getDefaultSlotDepartMins(stops, index);
 
-    const rawMatches = D.getAllWikiPlaces().filter((p) => {
+    const verdictWeight = { go: 0, tight: 1, avoid: 2 };
+    let rawMatches = D.getAllWikiPlaces().filter((p) => {
       if (uiState.swapCat !== "All" && p.cat !== uiState.swapCat) return false;
       if (q && !`${p.name} ${p.zone} ${p.cat} ${p.famous || ""} ${p.notes}`.toLowerCase().includes(q)) return false;
       return true;
-    }).map((p) => ({
-      place: p,
-      conflict: getClosureConflict(p, dayNum),
-      routeEval: T.evaluateSwapCandidate(p, prevPlace, nextPlace, curPlace)
-    }));
+    }).map((p) => {
+      const conflict = getClosureConflict(p, dayNum);
+      const routeEval = T.evaluateSwapFeasibility(p, {
+        prevPlace, nextPlace, curPlace, departMins: depMins, nextStopStartMins, conflictText: conflict
+      });
+      return { place: p, conflict, routeEval };
+    });
 
-    if (uiState.swapSort === "route") {
+    if (uiState.swapOnlyViable) {
+      rawMatches = rawMatches.filter((m) => m.routeEval.verdict !== "avoid");
+    }
+
+    if (uiState.swapSort === "fit") {
+      rawMatches.sort((a, b) => (verdictWeight[a.routeEval.verdict] - verdictWeight[b.routeEval.verdict]) || (a.routeEval.newMins - b.routeEval.newMins));
+    } else if (uiState.swapSort === "route") {
       rawMatches.sort((a, b) => (Boolean(a.conflict) - Boolean(b.conflict)) || (a.routeEval.newMins - b.routeEval.newMins));
     } else if (uiState.swapSort === "rating") {
       rawMatches.sort((a, b) => (b.place.rating || 0) - (a.place.rating || 0));
@@ -639,24 +807,26 @@
     }
 
     const sortBar = `
-      <div class="flex items-center gap-1.5 pb-1 text-[11px] overflow-x-auto no-scrollbar">
-        <span class="text-slate-400 font-bold shrink-0">Sort:</span>
-        ${[
-          { id: "route", label: "Fastest Route" },
-          { id: "rating", label: "Top Rated" },
-          { id: "cost", label: "Lowest Cost" }
-        ].map((sb) => `<button type="button" data-action="set-swap-sort" data-sort="${sb.id}" class="px-2.5 py-1 rounded-full font-bold shrink-0 ${uiState.swapSort === sb.id ? "brand-soft brand-text" : "bg-slate-100 dark:bg-slate-800 text-slate-500"}">${sb.label}</button>`).join("")}
+      <div class="flex items-center justify-between gap-2 pb-1 text-[11px]">
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          ${[
+            { id: "fit", label: "Best Swap Fit" },
+            { id: "route", label: "Fastest Route" },
+            { id: "rating", label: "Top Rated" },
+            { id: "cost", label: "Lowest Cost" }
+          ].map((sb) => `<button type="button" data-action="set-swap-sort" data-sort="${sb.id}" class="px-2.5 py-1 rounded-full font-bold shrink-0 ${uiState.swapSort === sb.id ? "brand-soft brand-text" : "bg-slate-100 dark:bg-slate-800 text-slate-500"}">${sb.label}</button>`).join("")}
+        </div>
+        <button type="button" data-action="toggle-swap-viable" class="px-2.5 py-1 rounded-full font-bold shrink-0 border ${uiState.swapOnlyViable ? "bg-emerald-600 text-white border-emerald-600" : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"}">
+          Viable Only
+        </button>
       </div>
     `;
 
     document.getElementById("swapModalList").innerHTML = sortBar + (rawMatches.length === 0
-      ? `<div class="p-6 text-center text-xs text-slate-400">No spots match yet — tap + Add Spot to AI-fill a cafe or attraction.</div>`
+      ? `<div class="p-6 text-center text-xs text-slate-400">No spots match filters — uncheck Viable Only or tap + Add Spot to AI-fill a spot.</div>`
       : rawMatches.map(({ place: p, conflict, routeEval }) => {
         const delta = p.cost - curCost;
         const deltaLabel = curStop ? (delta === 0 ? "Same ₹" : delta > 0 ? `+₹${delta}/pp` : `-₹${Math.abs(delta)}/pp`) : (p.cost > 0 ? `₹${p.cost}/pp` : "Free");
-        const transitParts = [];
-        if (routeEval.legIn) transitParts.push(`From ${prevPlace.name}: ${routeEval.legIn.label}`);
-        if (routeEval.legOut) transitParts.push(`To ${nextPlace.name}: ${routeEval.legOut.label}`);
         const dMin = routeEval.deltaMins;
         const isAdjacentMatch = (prevPlace && prevPlace.id === p.id) || (nextPlace && nextPlace.id === p.id);
         const isSameDayDup = !isAdjacentMatch && stops.some((s, i) => s.placeId === p.id && i !== index);
@@ -668,8 +838,23 @@
               : `<span class="px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-mono font-bold">+${T.formatDuration(routeEval.newMins)} drive</span>`)
           : "";
 
+        const timelineSteps = [];
+        if (prevPlace && routeEval.legIn) {
+          timelineSteps.push(`Leave ${T.formatClock(routeEval.departMins)} → ${routeEval.legIn.label}`);
+        }
+        timelineSteps.push(`At ${p.name.split(" ")[0]}: ${T.formatClock(routeEval.arriveMins)}–${T.formatClock(routeEval.leaveMins)}`);
+        if (nextPlace && routeEval.legOut) {
+          timelineSteps.push(`${routeEval.legOut.label} → ${nextPlace.name.split(" ")[0]} ${T.formatClock(routeEval.reachNextMins)}`);
+        }
+
+        const cardTone = routeEval.verdict === "avoid"
+          ? "border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/20"
+          : routeEval.verdict === "tight"
+          ? "border-amber-200 dark:border-amber-800/70 bg-amber-50/30 dark:bg-amber-950/10"
+          : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50";
+
         return `
-          <div class="p-3 rounded-2xl border ${conflict ? "border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/20" : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50"} space-y-2">
+          <div class="p-3 rounded-2xl border ${cardTone} space-y-2">
             <div class="flex items-start gap-3">
               ${C.renderArtwork(p, "w-16 h-16 rounded-xl")}
               <div class="flex-1 min-w-0">
@@ -677,21 +862,31 @@
                   <h4 class="text-xs sm:text-sm font-extrabold truncate">${C.esc(p.name)}</h4>
                   ${p.rating ? `<span class="text-[11px] font-mono font-bold text-amber-500 shrink-0">★${C.esc(p.rating)}</span>` : ""}
                 </div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${C.esc(p.zone)} · ${C.esc(p.cat)} · ~${T.formatDuration(routeEval.stayMins)} stay · <span class="font-mono font-semibold">${deltaLabel}</span></div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${C.esc(p.zone)} · ${C.esc(p.cat)} · ~${T.formatDuration(routeEval.stayMins)} · <span class="font-mono font-semibold">${deltaLabel}</span></div>
                 <div class="flex flex-wrap items-center gap-1.5 mt-1 text-[10px]">
+                  ${verdictBadgeHtml(routeEval.verdict, routeEval.verdictLabel)}
                   ${timeDeltaBadge}
-                  ${isAdjacentMatch ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-bold">Adjacent · Auto-merges timeline</span>` : ""}
+                  ${routeEval.legIn ? trafficBadgeHtml(routeEval.legIn.trafficLevel, routeEval.legIn.trafficNote) : ""}
+                  ${isAdjacentMatch ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-bold">Auto-merges</span>` : ""}
                   ${isSameDayDup ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-bold">Already in Day ${dayNum}</span>` : ""}
                   <span class="px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">${C.esc(p.hours || "Daylight")}</span>
-                  ${conflict ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950 text-[#E11D48] dark:text-rose-300 font-bold">${C.icon("alert", 10)} ${C.esc(conflict)}</span>` : ""}
                 </div>
               </div>
-              <button type="button" data-action="apply-swap" data-id="${C.esc(p.id)}" class="h-9 px-3 rounded-xl ${conflict ? "bg-rose-600 text-white" : "brand-bg text-white"} text-xs font-bold shrink-0">
-                ${uiState.swapContext.index !== null ? "Use" : "Add"}
-              </button>
+              <div class="flex flex-col gap-1 shrink-0">
+                <button type="button" data-action="apply-swap" data-id="${C.esc(p.id)}" class="h-8 px-3 rounded-xl ${routeEval.verdict === "avoid" ? "bg-rose-600 text-white" : routeEval.verdict === "tight" ? "bg-amber-600 text-white" : "brand-bg text-white"} text-xs font-bold">
+                  ${uiState.swapContext.index !== null ? "Use" : "Add"}
+                </button>
+                <button type="button" data-action="open-detail" data-id="${C.esc(p.id)}" data-day="${C.esc(dayKey)}" data-idx="${index !== null ? index : ""}" class="h-7 px-2.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-200">
+                  Details
+                </button>
+              </div>
             </div>
-            ${transitParts.length ? `<div class="text-[11px] font-mono text-sky-700 dark:text-sky-300 bg-sky-50/70 dark:bg-sky-950/30 px-2.5 py-1 rounded-lg">${C.esc(transitParts.join("  ·  "))}</div>` : ""}
-            <p class="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2"><span class="font-bold">Best:</span> ${C.esc(p.famous || p.notes)}</p>
+            <div class="text-[11px] font-mono text-sky-700 dark:text-sky-300 bg-sky-50/70 dark:bg-sky-950/30 px-2.5 py-1.5 rounded-lg leading-snug">
+              ${C.esc(timelineSteps.join("  ·  "))}
+            </div>
+            <div class="text-[11px] leading-snug ${routeEval.verdict === "avoid" ? "text-rose-700 dark:text-rose-300 font-semibold" : "text-slate-600 dark:text-slate-300"}">
+              ${C.esc(routeEval.reasons.slice(0, 2).join(" · "))}
+            </div>
           </div>
         `;
       }).join(""));
@@ -822,17 +1017,58 @@
     }
   }
 
-  function openDetailModal(placeId) {
+  function openDetailModal(placeId, slotIdx = null, dayKeyOverride = null) {
     const p = D.getPlaceById(placeId);
     if (!p) return;
     const st = D.getState();
     const city = D.getActiveCity();
-    const meta = D.getDayMeta(uiState.activeDay, city);
-    const activeStops = st.days[D.getActiveDayKey(uiState.activeDay)] || [];
-    const refStop = activeStops.length ? activeStops[activeStops.length - 1] : null;
-    const refPlace = refStop && refStop.placeId !== p.id ? D.getPlaceById(refStop.placeId) : null;
-    const travelFromRef = refPlace ? T.estimateTravel(refPlace, p) : null;
-    const stayEst = T.formatDuration(T.estimateSuggestedDuration(p));
+    const activeKey = dayKeyOverride || D.getActiveDayKey(uiState.activeDay);
+    const dayNum = Number((String(activeKey).match(/^(\d{1,2})/) || [1, uiState.activeDay])[1]);
+    const meta = D.getDayMeta(dayNum, city);
+    const activeStops = st.days[activeKey] || [];
+    const slotStop = (slotIdx !== null && slotIdx !== undefined && activeStops[slotIdx]) ? activeStops[slotIdx] : null;
+
+    let fromPlace = null;
+    let nextPlace = null;
+    let nextStopStartMins = null;
+    let departMins = 9 * 60;
+    if (slotStop) {
+      fromPlace = slotIdx > 0 ? D.getPlaceById(activeStops[slotIdx - 1].placeId) : null;
+      const nxt = slotIdx < activeStops.length - 1 ? activeStops[slotIdx + 1] : null;
+      nextPlace = nxt ? D.getPlaceById(nxt.placeId) : null;
+      nextStopStartMins = nxt ? T.parseStartMins(nxt.time) : null;
+      departMins = getDefaultSlotDepartMins(activeStops, slotIdx);
+    } else if (uiState.swapContext && uiState.swapContext.dayKey === activeKey) {
+      const idx = uiState.swapContext.index;
+      fromPlace = idx !== null ? (idx > 0 ? D.getPlaceById(activeStops[idx - 1].placeId) : null) : (activeStops.length ? D.getPlaceById(activeStops[activeStops.length - 1].placeId) : null);
+      const nxt = (idx !== null && idx < activeStops.length - 1) ? activeStops[idx + 1] : null;
+      nextPlace = nxt ? D.getPlaceById(nxt.placeId) : null;
+      nextStopStartMins = nxt ? T.parseStartMins(nxt.time) : null;
+      departMins = Number.isFinite(uiState.swapDepartMins) ? uiState.swapDepartMins : getDefaultSlotDepartMins(activeStops, idx);
+    } else {
+      const anchor = resolveHereAnchor(activeStops);
+      if (anchor && anchor.place && anchor.place.id !== p.id) {
+        fromPlace = anchor.place;
+        departMins = getDefaultSlotDepartMins(activeStops, anchor.idx + 1);
+      } else {
+        const lastStop = activeStops.length ? activeStops[activeStops.length - 1] : null;
+        fromPlace = lastStop && lastStop.placeId !== p.id ? D.getPlaceById(lastStop.placeId) : null;
+        departMins = getDefaultSlotDepartMins(activeStops, null);
+      }
+    }
+
+    const dayConflict = getClosureConflict(p, dayNum);
+    const stayMins = slotStop ? (Number(slotStop.dur) || T.estimateSuggestedDuration(p)) : T.estimateSuggestedDuration(p);
+    const feas = T.evaluateSwapFeasibility(p, {
+      prevPlace: fromPlace,
+      nextPlace,
+      curPlace: slotStop ? p : null,
+      departMins,
+      nextStopStartMins,
+      conflictText: dayConflict,
+      stayMins
+    });
+    const stayEst = T.formatDuration(stayMins);
     const mapsUrl = p.sourceUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + (p.address || city.name))}`;
 
     document.getElementById("detailModalBody").innerHTML = `
@@ -840,12 +1076,37 @@
       <div class="space-y-1.5">
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold brand-soft brand-text">${C.esc(formatStatusLabel(p.status))}</span>
+          ${verdictBadgeHtml(feas.verdict, slotStop ? (feas.verdict === "go" ? "Schedule On Track" : feas.verdictLabel) : feas.verdictLabel)}
           ${p.extra && p.extra.best_time ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300">Best: ${C.esc(p.extra.best_time)}</span>` : ""}
           ${p.closedDay && p.closedDay !== "None" ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-[#E11D48] dark:bg-rose-950 dark:text-rose-300">Closed: ${C.esc(p.closedDay)}</span>` : ""}
         </div>
         <h2 class="text-lg font-extrabold leading-tight">${C.esc(p.name)}</h2>
         <p class="text-xs text-slate-500 dark:text-slate-400">${C.esc(p.address || p.zone)}</p>
       </div>
+
+      <!-- Live Timeline, Traffic & Swap Check Card -->
+      <div class="p-3.5 rounded-2xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800/50 space-y-2 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-sky-700 dark:text-sky-300">${fromPlace ? `Route from ${C.esc(fromPlace.name)}` : `${C.esc(meta.label)} Timing Check`}</span>
+          ${feas.legIn ? trafficBadgeHtml(feas.legIn.trafficLevel, feas.legIn.trafficNote) : trafficBadgeHtml(T.getTrafficProfile(departMins, p, p).level, T.getTrafficProfile(departMins, p, p).note)}
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[11px]">
+          <div class="p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+            <div class="text-[10px] font-sans font-bold uppercase text-slate-400">Travel & Traffic</div>
+            <div class="font-bold mt-0.5">${feas.legIn ? C.esc(feas.legIn.label) : "Starting stop"}</div>
+            ${feas.legIn && feas.legIn.trafficNote ? `<div class="text-[10px] font-sans text-slate-500 dark:text-slate-400 mt-0.5">${C.esc(feas.legIn.trafficNote)}</div>` : ""}
+          </div>
+          <div class="p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+            <div class="text-[10px] font-sans font-bold uppercase text-slate-400">Projected Window (${C.esc(meta.label)})</div>
+            <div class="font-bold mt-0.5">${slotStop ? C.esc(slotStop.time) : `${T.formatClock(feas.arriveMins)}–${T.formatClock(feas.leaveMins)}`} (~${stayEst})</div>
+            <div class="text-[10px] font-sans text-slate-500 dark:text-slate-400 mt-0.5">Open: ${C.esc(p.hours || "Daylight")}</div>
+          </div>
+        </div>
+        <div class="text-[11px] leading-snug ${feas.verdict === "avoid" ? "text-rose-700 dark:text-rose-300 font-bold" : "text-slate-700 dark:text-slate-200"}">
+          ${C.esc(feas.reasons.join(" · "))}${nextPlace && feas.legOut ? ` · Next (${nextPlace.name}): ${feas.legOut.label}` : ""}
+        </div>
+      </div>
+
       <div class="grid grid-cols-2 gap-2.5 text-xs">
         <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
           <div class="text-[10px] font-bold uppercase text-slate-400">Hours</div>
@@ -860,8 +1121,8 @@
           <div class="font-mono font-extrabold mt-0.5">~${stayEst}</div>
         </div>
         <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-          <div class="text-[10px] font-bold uppercase text-slate-400">${refPlace ? `From ${C.esc(refPlace.zone)}` : "Zone Belt"}</div>
-          <div class="font-mono font-bold text-sky-700 dark:text-sky-300 mt-0.5">${travelFromRef ? C.esc(travelFromRef.label) : C.esc(p.zone)}</div>
+          <div class="text-[10px] font-bold uppercase text-slate-400">${fromPlace ? `From ${C.esc(fromPlace.zone)}` : "Zone Belt"}</div>
+          <div class="font-mono font-bold text-sky-700 dark:text-sky-300 mt-0.5">${feas.legIn ? C.esc(feas.legIn.label) : C.esc(p.zone)}</div>
         </div>
       </div>
       ${p.famous ? `
@@ -879,9 +1140,15 @@
           ${C.icon("pin", 15)}<span>Open in Maps</span>${C.icon("external", 13)}
         </a>
         ${p.phone ? `<a href="${C.esc(C.sanitizeTel(p.phone))}" class="h-11 px-4 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">${C.icon("phone", 15)}<span>${C.esc(p.phone)}</span></a>` : ""}
-        <button type="button" data-action="quick-add-close-detail" data-id="${C.esc(p.id)}" class="w-full h-11 rounded-xl border border-teal-600 brand-text text-xs font-extrabold flex items-center justify-center gap-1.5">
-          ${C.icon("plus", 15)}<span>Save to ${C.esc(meta.label)} (${C.esc(meta.date)})</span>
-        </button>
+        ${slotStop ? `
+          <button type="button" data-action="open-swap-from-detail" data-day="${C.esc(activeKey)}" data-idx="${slotIdx}" class="w-full h-11 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5">
+            ${C.icon("swap", 15)}<span>Compare Alternatives & Swap This Slot</span>
+          </button>
+        ` : `
+          <button type="button" data-action="quick-add-close-detail" data-id="${C.esc(p.id)}" class="w-full h-11 rounded-xl border border-teal-600 brand-text text-xs font-extrabold flex items-center justify-center gap-1.5">
+            ${C.icon("plus", 15)}<span>Save to ${C.esc(meta.label)} (${C.esc(meta.date)})</span>
+          </button>
+        `}
       </div>
     `;
     document.getElementById("detailModal").classList.remove("hidden");
@@ -1456,13 +1723,13 @@
     showToast, copyText, closeModal, setSyncBadge, initTheme, toggleDarkMode,
     applyThemeMeta, renderCityStoriesBar, renderCousinSwitcher, toggleCousinMenu,
     selectCousin, renameActiveCousin, renderNavs, switchTab, renderPlanTab, selectDay,
-    setDay3Mode, toggleStopExpand, voteStop, moveStop, removeStop, openSwapModal,
-    setSwapCat, renderSwapList, applySwap, renderWikiTab, renderWikiCardsOnly,
-    quickAddToActiveDay, openDetailModal, openAddSpotModal, enrichSpotWithAI,
-    saveCustomSpot, openEditDayModal, renderNotesTab, addNote, toggleNoteLike,
-    toggleNoteResolved, renderBudgetTab, updateBudgetAmount, updateBudgetPayer,
-    toggleBudgetSettled, addExpense, togglePacking, addPackingItem, renderSyncTab,
-    saveSheetUrl, saveAccessPin, changeThemePreset, copyShareUrl, exportJson,
+    setDay3Mode, toggleStopExpand, voteStop, moveStop, removeStop, setCurrentStop,
+    openSwapModal, setSwapCat, setSwapDepartTime, resetSwapDepartTime, renderSwapList,
+    applySwap, renderWikiTab, renderWikiCardsOnly, quickAddToActiveDay, openDetailModal,
+    openAddSpotModal, enrichSpotWithAI, saveCustomSpot, openEditDayModal, renderNotesTab,
+    addNote, toggleNoteLike, toggleNoteResolved, renderBudgetTab, updateBudgetAmount,
+    updateBudgetPayer, toggleBudgetSettled, addExpense, togglePacking, addPackingItem,
+    renderSyncTab, saveSheetUrl, saveAccessPin, changeThemePreset, copyShareUrl, exportJson,
     openQuickCallsModal, renderActiveTab, renderAll
   };
 })();

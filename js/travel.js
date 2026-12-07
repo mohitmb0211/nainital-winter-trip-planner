@@ -125,15 +125,88 @@
     }
   }
 
-  function estimateTravel(placeA, placeB) {
-    if (!placeA || !placeB) return { mins: 0, km: 0, mode: "local", label: "—", isLong: false };
-    if (placeA.id === placeB.id) return { mins: 0, km: 0, mode: "same", label: "Same spot (0m)", isLong: false };
+  function normalizeClock12to24(hourStr, minStr, ampm) {
+    let h = Number(hourStr);
+    const m = Number(minStr || 0);
+    const suf = String(ampm || "").toLowerCase();
+    if (suf === "pm" && h < 12) h += 12;
+    if (suf === "am" && h === 12) h = 0;
+    return h * 60 + m;
+  }
 
+  function parseOpeningHours(hoursStr) {
+    const raw = String(hoursStr || "").trim();
+    const low = raw.toLowerCase();
+    if (!raw || low.includes("daylight") || low.includes("dawn") || low.includes("sunrise")) {
+      return { openMins: 6 * 60 + 30, closeMins: 17 * 60 + 45, is24h: false, isDaylightOnly: true, raw: raw || "Daylight" };
+    }
+    if (low.includes("24") || low.includes("always") || low.includes("open daily")) {
+      return { openMins: 0, closeMins: 24 * 60, is24h: true, isDaylightOnly: false, raw };
+    }
+    const matches = [...raw.matchAll(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/gi)];
+    if (matches.length >= 2) {
+      let o = normalizeClock12to24(matches[0][1], matches[0][2], matches[0][3]);
+      let c = normalizeClock12to24(matches[1][1], matches[1][2], matches[1][3]);
+      // Infer PM if closing is written like "9 AM - 5" or "10:00 - 17:00"
+      if (!matches[1][3] && Number(matches[1][1]) <= 11 && c < o) c += 12 * 60;
+      if (c <= o) c += 12 * 60;
+      return { openMins: o, closeMins: c, is24h: false, isDaylightOnly: false, raw };
+    }
+    return { openMins: null, closeMins: null, is24h: false, isDaylightOnly: false, raw };
+  }
+
+  function getTrafficProfile(departMins, placeA, placeB) {
+    const fallbackMins = Number.isFinite(departMins) ? ((departMins % 1440) + 1440) % 1440 : null;
+    const zones = `${(placeA && placeA.zone) || ""} ${(placeA && placeA.id) || ""} ${(placeB && placeB.zone) || ""} ${(placeB && placeB.id) || ""}`.toLowerCase();
+    const isMallBelt = /mallital|mall road|mall_road|tallital/.test(zones);
+    const isHighwayBottleneck = /kainchi|bhowali|bhimtal|hanuman/.test(zones);
+
+    if (fallbackMins === null) {
+      return { factor: 1.15, level: "Moderate", shortLabel: "Typ flow", note: "Estimate before live clock set" };
+    }
+    if (fallbackMins >= 21 * 60 || fallbackMins < 6 * 60) {
+      return { factor: 1.15, level: "Night", shortLabel: "Night", note: "Low traffic · few hill cabs late" };
+    }
+    if (isMallBelt && fallbackMins >= 18 * 60 && fallbackMins < 21 * 60) {
+      return { factor: 1.6, level: "Heavy", shortLabel: "Peak ban", note: "Mall Rd evening rush / vehicle restriction" };
+    }
+    if (isHighwayBottleneck && fallbackMins >= 10 * 60 && fallbackMins < 13 * 60 + 30) {
+      return { factor: 1.5, level: "Heavy", shortLabel: "Chokepoint", note: "Bhowali–Kainchi temple highway queue" };
+    }
+    if ((fallbackMins >= 11 * 60 + 30 && fallbackMins < 14 * 60) || (fallbackMins >= 17 * 60 && fallbackMins < 20 * 60)) {
+      return { factor: 1.4, level: "Heavy", shortLabel: "Peak rush", note: "Peak tourist & town rush window" };
+    }
+    if ((fallbackMins >= 9 * 60 && fallbackMins < 11 * 60 + 30) || (fallbackMins >= 16 * 60 && fallbackMins < 17 * 60)) {
+      return { factor: 1.2, level: "Moderate", shortLabel: "Mod flow", note: "Steady daytime hill movement" };
+    }
+    return { factor: 1.0, level: "Low", shortLabel: "Smooth", note: "Clear off-peak mountain road" };
+  }
+
+  function estimateTravel(placeA, placeB, departMins = null) {
+    if (!placeA || !placeB) {
+      return { mins: 0, baseMins: 0, trafficMins: 0, trafficLevel: "Low", trafficNote: "", km: 0, mode: "local", label: "—", isLong: false };
+    }
+    if (placeA.id === placeB.id) {
+      return { mins: 0, baseMins: 0, trafficMins: 0, trafficLevel: "Low", trafficNote: "Already here", km: 0, mode: "same", label: "Same spot (0m)", isLong: false };
+    }
+
+    const tp = getTrafficProfile(departMins, placeA, placeB);
     const k1 = `${placeA.id}|${placeB.id}`;
     const k2 = `${placeB.id}|${placeA.id}`;
     const ov = PAIR_OVERRIDES[k1] || PAIR_OVERRIDES[k2];
     if (ov) {
-      return { ...ov, isLong: ov.mins >= 40 };
+      const hasRoadTraffic = ov.mode === "cab" && departMins !== null;
+      const adjMins = hasRoadTraffic ? Math.max(ov.mins, Math.round((ov.mins * tp.factor) / 5) * 5) : ov.mins;
+      const tAdd = Math.max(0, adjMins - ov.mins);
+      return {
+        ...ov,
+        baseMins: ov.mins,
+        mins: adjMins,
+        trafficMins: tAdd,
+        trafficLevel: ov.mode === "cab" ? tp.level : "Low",
+        trafficNote: ov.mode === "cab" ? tp.note : `${ov.mode === "ropeway" ? "Cable car bypasses road traffic" : "Pedestrian path · traffic-free"}`,
+        isLong: adjMins >= 40
+      };
     }
 
     const c1 = resolveCoords(placeA);
@@ -144,48 +217,153 @@
       const roadKm = Math.round(straightKm * winding * 10) / 10;
       if (roadKm <= 0.8) {
         const mins = Math.max(3, Math.round((roadKm / 4.2) * 60));
-        return { mins, km: roadKm, mode: "walk", label: `${mins}m walk · ${roadKm} km`, isLong: false };
+        return {
+          mins, baseMins: mins, trafficMins: 0, trafficLevel: "Low",
+          trafficNote: "Short walk · zero road delay", km: roadKm, mode: "walk",
+          label: `${mins}m walk · ${roadKm} km`, isLong: false
+        };
       }
       const speedKmh = roadKm > 12 ? 23 : 19;
-      const mins = Math.max(8, Math.round(((roadKm / speedKmh) * 60 + 4) / 5) * 5);
-      return { mins, km: roadKm, mode: "cab", label: `${formatDuration(mins)} cab · ${roadKm} km`, isLong: mins >= 40 };
+      const baseMins = Math.max(8, Math.round(((roadKm / speedKmh) * 60 + 4) / 5) * 5);
+      const adjMins = departMins !== null ? Math.max(baseMins, Math.round((baseMins * tp.factor) / 5) * 5) : baseMins;
+      const tAdd = Math.max(0, adjMins - baseMins);
+      const flowTag = departMins !== null && tp.level === "Heavy" ? " (Peak)" : departMins !== null && tp.level === "Moderate" ? " (Mod)" : "";
+      return {
+        mins: adjMins, baseMins, trafficMins: tAdd, trafficLevel: tp.level, trafficNote: tp.note,
+        km: roadKm, mode: "cab", label: `${formatDuration(adjMins)} cab${flowTag} · ${roadKm} km`, isLong: adjMins >= 40
+      };
     }
 
     const z1 = String(placeA.zone || "").toLowerCase().trim();
     const z2 = String(placeB.zone || "").toLowerCase().trim();
     if (z1 && z2 && z1 === z2) {
-      return { mins: 8, km: 0.6, mode: "walk", label: "~8m local · same area", isLong: false };
+      return { mins: 8, baseMins: 8, trafficMins: 0, trafficLevel: "Low", trafficNote: "Same zone walk", km: 0.6, mode: "walk", label: "~8m local · same area", isLong: false };
     }
-    return { mins: 25, km: 6.5, mode: "cab", label: "~25m cab · cross-zone", isLong: false };
+    const baseCab = 25;
+    const adjCab = departMins !== null ? Math.round((baseCab * tp.factor) / 5) * 5 : baseCab;
+    return {
+      mins: adjCab, baseMins: baseCab, trafficMins: Math.max(0, adjCab - baseCab),
+      trafficLevel: tp.level, trafficNote: tp.note, km: 6.5, mode: "cab",
+      label: `~${adjCab}m cab · cross-zone`, isLong: adjCab >= 40
+    };
   }
 
   function computeDayTransit(stops, getPlaceFn) {
     const legs = [];
     let totalTransitMins = 0;
     let totalKm = 0;
+    let runningClock = stops && stops.length ? (parseStartMins(stops[0].time) || 9 * 60) : 9 * 60;
     for (let i = 0; i < (stops || []).length - 1; i++) {
-      const pA = getPlaceFn(stops[i].placeId);
+      const sA = stops[i];
+      const wA = parseTimeWindow(sA.time);
+      const durA = Math.max(15, Number(sA.dur) || 60);
+      const departMins = wA ? (wA.end !== null ? wA.end : wA.start + durA) : (runningClock + durA);
+      const pA = getPlaceFn(sA.placeId);
       const pB = getPlaceFn(stops[i + 1].placeId);
-      const leg = estimateTravel(pA, pB);
-      legs.push(leg);
+      const leg = estimateTravel(pA, pB, departMins);
+      const arriveMins = departMins + leg.mins;
+      legs.push({ ...leg, departMins, arriveMins, departClock: fmtClock(departMins), arriveClock: fmtClock(arriveMins) });
       totalTransitMins += leg.mins;
       totalKm += leg.km || 0;
+      const wNext = parseTimeWindow(stops[i + 1].time);
+      runningClock = wNext ? wNext.start : arriveMins;
     }
     return { totalTransitMins, totalKm: Math.round(totalKm * 10) / 10, legs };
   }
 
-  function evaluateSwapCandidate(candPlace, prevPlace, nextPlace, curPlace) {
-    const legIn = prevPlace ? estimateTravel(prevPlace, candPlace) : null;
-    const legOut = nextPlace ? estimateTravel(candPlace, nextPlace) : null;
+  function evaluateSwapFeasibility(candPlace, opts) {
+    const { prevPlace, nextPlace, curPlace, departMins, nextStopStartMins, conflictText, stayMins } = opts || {};
+    const stay = Number.isFinite(stayMins) ? stayMins : estimateSuggestedDuration(candPlace);
+    const dep = Number.isFinite(departMins) ? departMins : 9 * 60;
+    const legIn = prevPlace ? estimateTravel(prevPlace, candPlace, dep) : null;
+    const arriveMins = dep + (legIn ? legIn.mins : 0);
+    const leaveMins = arriveMins + stay;
+    const legOut = nextPlace ? estimateTravel(candPlace, nextPlace, leaveMins) : null;
+    const reachNextMins = leaveMins + (legOut ? legOut.mins : 0);
     const newMins = (legIn ? legIn.mins : 0) + (legOut ? legOut.mins : 0);
 
     let baselineMins = 0;
     if (curPlace) {
-      baselineMins = (prevPlace ? estimateTravel(prevPlace, curPlace).mins : 0) + (nextPlace ? estimateTravel(curPlace, nextPlace).mins : 0);
+      const bIn = prevPlace ? estimateTravel(prevPlace, curPlace, dep) : null;
+      const bLeave = dep + (bIn ? bIn.mins : 0) + estimateSuggestedDuration(curPlace);
+      const bOut = nextPlace ? estimateTravel(curPlace, nextPlace, bLeave) : null;
+      baselineMins = (bIn ? bIn.mins : 0) + (bOut ? bOut.mins : 0);
     }
     const deltaMins = curPlace ? (newMins - baselineMins) : newMins;
-    const stayMins = estimateSuggestedDuration(candPlace);
-    return { legIn, legOut, newMins, deltaMins, stayMins };
+    const pushMins = Number.isFinite(nextStopStartMins) ? Math.max(0, reachNextMins - nextStopStartMins) : 0;
+
+    const hoursInfo = parseOpeningHours(candPlace && candPlace.hours);
+    const isScenicOutdoor = /Trek|Nature|Sightseeing/.test((candPlace && candPlace.cat) || "") || /naina_peak|snow_view|tiffin_top|himalaya_darshan|eco_caves|paragliding|zoo/.test((candPlace && candPlace.id) || "");
+
+    const blockers = [];
+    const cautions = [];
+    const positives = [];
+
+    if (conflictText) blockers.push(conflictText);
+    if (!hoursInfo.is24h && hoursInfo.closeMins !== null) {
+      if (arriveMins >= hoursInfo.closeMins - 15) {
+        blockers.push(`Arrives ${fmtClock(arriveMins)} — closes ${fmtClock(hoursInfo.closeMins)}`);
+      } else if (leaveMins > hoursInfo.closeMins) {
+        cautions.push(`Cut short — closes ${fmtClock(hoursInfo.closeMins)} (before ${fmtClock(leaveMins)})`);
+      } else if (hoursInfo.closeMins - leaveMins <= 25) {
+        cautions.push(`Tight buffer before ${fmtClock(hoursInfo.closeMins)} close`);
+      }
+    }
+    if (!hoursInfo.is24h && hoursInfo.openMins !== null && arriveMins < hoursInfo.openMins) {
+      const waitM = hoursInfo.openMins - arriveMins;
+      if (waitM > 45 && leaveMins <= hoursInfo.openMins + 15) {
+        blockers.push(`Not open until ${fmtClock(hoursInfo.openMins)} (${formatDuration(waitM)} wait)`);
+      } else if (waitM > 15) {
+        cautions.push(`Opens at ${fmtClock(hoursInfo.openMins)} (${waitM}m wait on arrival)`);
+      }
+    }
+    if (isScenicOutdoor && arriveMins >= 18 * 60 + 15) {
+      blockers.push(`After dark (${fmtClock(arriveMins)}) for scenic spot`);
+    } else if (isScenicOutdoor && arriveMins >= 17 * 60 + 15) {
+      cautions.push(`Arriving near/after winter sunset (${fmtClock(arriveMins)})`);
+    }
+
+    if (legIn && legIn.trafficLevel === "Heavy") {
+      cautions.push(`${legIn.trafficNote}${legIn.trafficMins ? ` (+${legIn.trafficMins}m delay)` : ""}`);
+    } else if (legOut && legOut.trafficLevel === "Heavy") {
+      cautions.push(`Exit leg hits peak rush (${legOut.trafficNote})`);
+    } else if (legIn && legIn.trafficLevel === "Night") {
+      cautions.push("Night travel window — arrange return cab");
+    }
+
+    if (pushMins >= 25) {
+      cautions.push(`Pushes ${nextPlace ? nextPlace.name : "next stop"} by +${formatDuration(pushMins)}`);
+    } else if (curPlace && deltaMins <= -10) {
+      positives.push(`Saves ${Math.abs(deltaMins)}m road time`);
+    }
+    if (!cautions.length && !blockers.length) {
+      if (legIn && legIn.mode === "walk") positives.push("Walkable route · 0 traffic risk");
+      else if (legIn && legIn.trafficLevel === "Low") positives.push("Smooth traffic & comfortable open hours");
+      else positives.push("Open & fits timeline cleanly");
+    }
+
+    const verdict = blockers.length ? "avoid" : cautions.length ? "tight" : "go";
+    const verdictLabel = verdict === "avoid" ? "Cannot Swap" : verdict === "tight" ? "Tight Fit" : "Can Swap";
+    return {
+      verdict,
+      verdictLabel,
+      reasons: [...blockers, ...cautions, ...positives],
+      hoursInfo,
+      legIn,
+      legOut,
+      departMins: dep,
+      arriveMins,
+      leaveMins,
+      reachNextMins,
+      pushMins,
+      newMins,
+      deltaMins,
+      stayMins: stay
+    };
+  }
+
+  function evaluateSwapCandidate(candPlace, prevPlace, nextPlace, curPlace, opts) {
+    return evaluateSwapFeasibility(candPlace, { prevPlace, nextPlace, curPlace, ...(opts || {}) });
   }
 
   function parseStartMins(timeStr) {
@@ -213,7 +391,7 @@
       if (i < stops.length - 1) {
         const pA = getPlaceFn(s.placeId);
         const pB = getPlaceFn(stops[i + 1].placeId);
-        const leg = estimateTravel(pA, pB);
+        const leg = estimateTravel(pA, pB, end);
         const rawNext = end + leg.mins;
         curStart = Math.ceil(rawNext / 5) * 5;
       }
@@ -325,10 +503,15 @@
   window.TripApp.travel = {
     estimateSuggestedDuration,
     estimateTravel,
+    getTrafficProfile,
+    parseOpeningHours,
     formatDuration,
+    formatClock: fmtClock,
     computeDayTransit,
     evaluateSwapCandidate,
+    evaluateSwapFeasibility,
     rebalanceDayTimings,
+    parseStartMins,
     parseTimeWindow,
     mergePairStops,
     mergeConsecutiveStops,
