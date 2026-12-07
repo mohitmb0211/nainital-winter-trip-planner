@@ -220,12 +220,118 @@
     }
   }
 
+  function parseTimeWindow(timeStr) {
+    const matches = String(timeStr || "").match(/(\d{1,2}):(\d{2})/g);
+    if (!matches || !matches.length) return null;
+    const toMins = (token) => {
+      const [h, m] = token.split(":").map(Number);
+      return h * 60 + m;
+    };
+    const start = toMins(matches[0]);
+    const end = matches.length > 1 ? toMins(matches[1]) : null;
+    return { start, end };
+  }
+
+  function mergeVotesForUids(votesMap, keepUid, dropUid) {
+    if (!votesMap || typeof votesMap !== "object" || keepUid === dropUid) return;
+    const a = votesMap[keepUid];
+    const b = votesMap[dropUid];
+    if (!a && !b) return;
+    const upSet = new Set([...(a && Array.isArray(a.up) ? a.up : []), ...(b && Array.isArray(b.up) ? b.up : [])]);
+    const downSet = new Set([...(a && Array.isArray(a.down) ? a.down : []), ...(b && Array.isArray(b.down) ? b.down : [])]);
+    for (const u of upSet) downSet.delete(u);
+    votesMap[keepUid] = { up: [...upSet], down: [...downSet] };
+    delete votesMap[dropUid];
+  }
+
+  function mergePairStops(stopA, stopB, votesMap) {
+    const durA = Math.max(15, Number(stopA.dur) || 60);
+    const durB = Math.max(15, Number(stopB.dur) || 60);
+    const dur = Math.min(1440, durA + durB);
+    const cost = Math.max(Number(stopA.cost) || 0, Number(stopB.cost) || 0);
+
+    const wA = parseTimeWindow(stopA.time);
+    const wB = parseTimeWindow(stopB.time);
+    let time = "Flexible";
+    if (wA && wB) {
+      const start = Math.min(wA.start, wB.start);
+      time = `${fmtClock(start)}–${fmtClock(start + dur)}`;
+    } else if (wA || wB) {
+      const start = (wA || wB).start;
+      time = `${fmtClock(start)}–${fmtClock(start + dur)}`;
+    }
+
+    const tipA = String(stopA.tip || "").trim();
+    const tipB = String(stopB.tip || "").trim();
+    let tip = tipA || tipB;
+    if (tipA && tipB && tipA !== tipB) {
+      if (tipA.includes(tipB)) tip = tipA;
+      else if (tipB.includes(tipA)) tip = tipB;
+      else tip = `${tipA} · ${tipB}`.slice(0, 400);
+    }
+
+    mergeVotesForUids(votesMap, stopA.uid, stopB.uid);
+    return {
+      uid: stopA.uid,
+      placeId: stopA.placeId,
+      time,
+      dur,
+      cost,
+      tip,
+      mergedCount: (Number(stopA.mergedCount) || 1) + (Number(stopB.mergedCount) || 1)
+    };
+  }
+
+  function mergeConsecutiveStops(stops, votesMap) {
+    if (!Array.isArray(stops) || stops.length < 2) return { mergedPairs: 0, mergedPlaceIds: [] };
+    const out = [];
+    let mergedPairs = 0;
+    const mergedIds = new Set();
+    for (const s of stops) {
+      if (out.length && out[out.length - 1].placeId === s.placeId) {
+        out[out.length - 1] = mergePairStops(out[out.length - 1], s, votesMap);
+        mergedPairs++;
+        mergedIds.add(s.placeId);
+      } else {
+        out.push({ ...s });
+      }
+    }
+    if (mergedPairs > 0) stops.splice(0, stops.length, ...out);
+    return { mergedPairs, mergedPlaceIds: [...mergedIds] };
+  }
+
+  function mergeAllSamePlaceStops(stops, votesMap, targetPlaceId) {
+    if (!Array.isArray(stops) || stops.length < 2) return { mergedPairs: 0, mergedPlaceIds: [] };
+    const out = [];
+    const seenIndex = Object.create(null);
+    let mergedPairs = 0;
+    const mergedIds = new Set();
+    for (const s of stops) {
+      const shouldCheck = !targetPlaceId || s.placeId === targetPlaceId;
+      if (shouldCheck && Object.prototype.hasOwnProperty.call(seenIndex, s.placeId)) {
+        const idx = seenIndex[s.placeId];
+        out[idx] = mergePairStops(out[idx], s, votesMap);
+        mergedPairs++;
+        mergedIds.add(s.placeId);
+      } else {
+        if (shouldCheck) seenIndex[s.placeId] = out.length;
+        out.push({ ...s });
+      }
+    }
+    if (mergedPairs > 0) stops.splice(0, stops.length, ...out);
+    return { mergedPairs, mergedPlaceIds: [...mergedIds] };
+  }
+
   window.TripApp.travel = {
     estimateSuggestedDuration,
     estimateTravel,
     formatDuration,
     computeDayTransit,
     evaluateSwapCandidate,
-    rebalanceDayTimings
+    rebalanceDayTimings,
+    parseTimeWindow,
+    mergePairStops,
+    mergeConsecutiveStops,
+    mergeAllSamePlaceStops
   };
 })();

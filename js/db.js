@@ -694,14 +694,17 @@ function doPost(e) {
         if (!pid) continue;
         const pObj = placeMap[pid] || { id: pid, cost: 0, notes: "" };
         const uid = C.cleanStr(s.uid, 48, "");
-        cleanStops.push({
+        const cleanStop = {
           uid: C.SAFE_ID_RE.test(uid) && !C.DANGEROUS_KEYS.has(uid) ? uid : `s_${cleanStops.length}_${Date.now()}`,
           placeId: pid,
           time: C.cleanStr(s.time, 40, "Flexible") || "Flexible",
           dur: C.cleanInt(s.dur, 0, 1440, 60),
           cost: C.cleanInt(s.cost, 0, 100000, pObj.cost || 0),
           tip: C.cleanStr(s.tip, 400, pObj.notes || "")
-        });
+        };
+        const mc = C.cleanInt(s.mergedCount, 1, 20, 1);
+        if (mc > 1) cleanStop.mergedCount = mc;
+        cleanStops.push(cleanStop);
       }
       out.days[dk] = cleanStops;
     }
@@ -1175,6 +1178,19 @@ function doPost(e) {
     window.TripApp.ui.showToast("Updated stop times using travel durations");
   }
 
+  function mergeDayDuplicates(dayKey, placeId) {
+    const T = window.TripApp.travel;
+    if (!T || !state.days[dayKey]) return 0;
+    const res = T.mergeAllSamePlaceStops(state.days[dayKey], state.votes, placeId || null);
+    if (!res.mergedPairs) return 0;
+    T.rebalanceDayTimings(state.days[dayKey], getPlaceById);
+    saveState();
+    window.TripApp.ui.renderPlanTab();
+    const label = placeId ? ((getPlaceById(placeId) || {}).name || "same spot") : `${res.mergedPlaceIds.length} duplicate spot${res.mergedPlaceIds.length > 1 ? "s" : ""}`;
+    window.TripApp.ui.showToast(`Merged ${label} timeline & synced clocks`);
+    return res.mergedPairs;
+  }
+
   window.TripApp.db = {
     APPS_SCRIPT_CODE,
     runtime,
@@ -1205,6 +1221,7 @@ function doPost(e) {
     addDayToCity,
     updateDayMeta,
     syncDayTimings,
+    mergeDayDuplicates,
     lockPrivateVault,
     detectLocalBridge
   };

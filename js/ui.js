@@ -292,6 +292,9 @@
     const totalCost = stops.reduce((acc, s) => acc + (Number(s.cost) || 0), 0);
     const transit = T.computeDayTransit(stops, D.getPlaceById);
     const conflicts = stops.map((s) => getClosureConflict(D.getPlaceById(s.placeId), uiState.activeDay)).filter(Boolean);
+    const placeCounts = Object.create(null);
+    for (const s of stops) placeCounts[s.placeId] = (placeCounts[s.placeId] || 0) + 1;
+    const duplicateSpotsCount = Object.values(placeCounts).filter((n) => n > 1).length;
 
     el.innerHTML = `
       ${renderVaultBanner()}
@@ -351,7 +354,10 @@
               : `<span class="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/70 text-[#E11D48] dark:text-rose-300 font-bold flex items-center gap-1">${C.icon("alert", 12)} ${conflicts.length} Alert</span>`
             }
           </div>
-          ${stops.length > 1 ? `<button type="button" data-action="sync-day-times" data-day="${C.esc(dayKey)}" title="Recalculate chronological stop times using transit durations" class="px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-teal-500 shrink-0">${C.icon("clock", 12)}<span>Fit Times</span></button>` : ""}
+          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            ${duplicateSpotsCount > 0 ? `<button type="button" data-action="merge-day-stops" data-day="${C.esc(dayKey)}" title="Combine duplicate cards of the same spot on this day" class="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950/70 border border-amber-200 dark:border-amber-800 text-[11px] font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1 hover:border-amber-500">${C.icon("sparkles", 12)}<span>Merge ${duplicateSpotsCount} Same Spot${duplicateSpotsCount > 1 ? "s" : ""}</span></button>` : ""}
+            ${stops.length > 1 ? `<button type="button" data-action="sync-day-times" data-day="${C.esc(dayKey)}" title="Recalculate chronological stop times using transit durations" class="px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-teal-500">${C.icon("clock", 12)}<span>Fit Times</span></button>` : ""}
+          </div>
         </div>
       </div>
 
@@ -382,6 +388,7 @@
           const nextLeg = idx < stops.length - 1 ? transit.legs[idx] : null;
           const nextP = idx < stops.length - 1 ? D.getPlaceById(stops[idx + 1].placeId) : null;
           const showTipSeparate = stop.tip && p.famous && stop.tip !== p.famous;
+          const isDuplicateOnDay = (placeCounts[stop.placeId] || 0) > 1;
 
           return `
             <article class="ig-card rounded-2xl bg-white dark:bg-[#111827] border ${conflict ? "border-rose-300 dark:border-rose-800" : "border-slate-200/90 dark:border-slate-800"} overflow-hidden">
@@ -398,17 +405,25 @@
                     <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${C.esc(p.zone)} · ${C.esc(p.cat)} ${p.rating ? `· ★ ${C.esc(p.rating)}` : ""} · ~${T.formatDuration(stop.dur)}</p>
                   </div>
                 </div>
-                <button type="button" data-action="open-swap" data-day="${C.esc(dayKey)}" data-idx="${idx}" class="h-8 px-2.5 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 shrink-0 hover:border-teal-500">
-                  ${C.icon("swap", 13)}<span>Swap</span>
-                </button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${isDuplicateOnDay ? `
+                    <button type="button" data-action="merge-place-day" data-day="${C.esc(dayKey)}" data-id="${C.esc(p.id)}" title="Merge duplicate cards of this spot" class="h-8 px-2.5 rounded-full bg-amber-100 dark:bg-amber-950/70 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center gap-1 shrink-0">
+                      ${C.icon("sparkles", 12)}<span>Merge</span>
+                    </button>
+                  ` : ""}
+                  <button type="button" data-action="open-swap" data-day="${C.esc(dayKey)}" data-idx="${idx}" class="h-8 px-2.5 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 shrink-0 hover:border-teal-500">
+                    ${C.icon("swap", 13)}<span>Swap</span>
+                  </button>
+                </div>
               </div>
 
               <!-- Edge-to-Edge IG Photo Canvas + Glassmorphic Overlays -->
               <div class="relative cursor-pointer" data-action="open-detail" data-id="${C.esc(p.id)}">
                 ${C.renderArtwork(p, "w-full aspect-[16/10]", false, false)}
-                <div class="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                <div class="pointer-events-none absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5">
                   <span class="px-2.5 py-1 rounded-full bg-slate-950/60 backdrop-blur-sm text-white font-mono text-[11px] font-bold">${C.esc(stop.time)}</span>
                   <span class="px-2 py-1 rounded-full bg-slate-950/60 backdrop-blur-sm text-teal-200 font-mono text-[10px] font-bold">${T.formatDuration(stop.dur)}</span>
+                  ${stop.mergedCount > 1 ? `<span class="px-2 py-1 rounded-full bg-teal-600/90 backdrop-blur-sm text-white font-mono text-[10px] font-bold">Merged · ${stop.mergedCount}×</span>` : ""}
                   ${conflict ? `<span class="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold">${C.esc(conflict)}</span>` : ""}
                 </div>
                 <div class="pointer-events-none absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-950/60 backdrop-blur-sm text-white font-mono text-[11px] font-bold">
@@ -516,11 +531,25 @@
     renderPlanTab();
   }
 
+  function applyConsecutiveMerge(dayKey, placeName) {
+    const st = D.getState();
+    const stops = st.days[dayKey];
+    if (!stops || !T.mergeConsecutiveStops) return 0;
+    const res = T.mergeConsecutiveStops(stops, st.votes);
+    if (res.mergedPairs > 0) {
+      T.rebalanceDayTimings(stops, D.getPlaceById);
+      const mergedName = placeName || ((D.getPlaceById(res.mergedPlaceIds[0]) || {}).name) || "same spot";
+      showToast(`Merged consecutive ${mergedName} timeline slots`);
+    }
+    return res.mergedPairs;
+  }
+
   function moveStop(dayKey, idx, delta) {
     const arr = D.getState().days[dayKey];
     const target = idx + delta;
     if (!arr || target < 0 || target >= arr.length) return;
     [arr[idx], arr[target]] = [arr[target], arr[idx]];
+    applyConsecutiveMerge(dayKey);
     D.saveState();
     renderPlanTab();
   }
@@ -629,6 +658,8 @@
         if (routeEval.legIn) transitParts.push(`From ${prevPlace.name}: ${routeEval.legIn.label}`);
         if (routeEval.legOut) transitParts.push(`To ${nextPlace.name}: ${routeEval.legOut.label}`);
         const dMin = routeEval.deltaMins;
+        const isAdjacentMatch = (prevPlace && prevPlace.id === p.id) || (nextPlace && nextPlace.id === p.id);
+        const isSameDayDup = !isAdjacentMatch && stops.some((s, i) => s.placeId === p.id && i !== index);
         const timeDeltaBadge = prevPlace || nextPlace
           ? (curPlace
               ? (dMin < -5 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-mono font-bold">${dMin}m faster</span>`
@@ -649,6 +680,8 @@
                 <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${C.esc(p.zone)} · ${C.esc(p.cat)} · ~${T.formatDuration(routeEval.stayMins)} stay · <span class="font-mono font-semibold">${deltaLabel}</span></div>
                 <div class="flex flex-wrap items-center gap-1.5 mt-1 text-[10px]">
                   ${timeDeltaBadge}
+                  ${isAdjacentMatch ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-bold">Adjacent · Auto-merges timeline</span>` : ""}
+                  ${isSameDayDup ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-bold">Already in Day ${dayNum}</span>` : ""}
                   <span class="px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">${C.esc(p.hours || "Daylight")}</span>
                   ${conflict ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950 text-[#E11D48] dark:text-rose-300 font-bold">${C.icon("alert", 10)} ${C.esc(conflict)}</span>` : ""}
                 </div>
@@ -672,14 +705,17 @@
     const st = D.getState();
     const { dayKey, index } = uiState.swapContext;
     const suggestedDur = T.estimateSuggestedDuration(p);
+    let defaultToast = "";
     if (index !== null && st.days[dayKey][index]) {
       const old = st.days[dayKey][index];
       st.days[dayKey][index] = { uid: old.uid, placeId: p.id, time: old.time, dur: suggestedDur, cost: p.cost, tip: p.notes || p.famous };
-      showToast(`Swapped to ${p.name} (~${T.formatDuration(suggestedDur)} · tap Fit Times to update clocks)`);
+      defaultToast = `Swapped to ${p.name} (~${T.formatDuration(suggestedDur)} · tap Fit Times to update clocks)`;
     } else {
       st.days[dayKey].push({ uid: "stop_" + Date.now(), placeId: p.id, time: "Flexible", dur: suggestedDur, cost: p.cost, tip: p.notes || p.famous });
-      showToast(`Added ${p.name} (~${T.formatDuration(suggestedDur)})`);
+      defaultToast = `Added ${p.name} (~${T.formatDuration(suggestedDur)})`;
     }
+    const mergedCount = applyConsecutiveMerge(dayKey, p.name);
+    if (!mergedCount) showToast(defaultToast);
     D.saveState();
     closeModal("swapModal");
     renderPlanTab();
@@ -778,9 +814,12 @@
     const lastPlace = st.days[dk].length ? D.getPlaceById(st.days[dk][st.days[dk].length - 1].placeId) : null;
     const leg = lastPlace ? T.estimateTravel(lastPlace, p) : null;
     st.days[dk].push({ uid: "wiki_" + Date.now(), placeId: p.id, time: "Flexible", dur: T.estimateSuggestedDuration(p), cost: p.cost, tip: p.notes || p.famous });
+    const mergedCount = applyConsecutiveMerge(dk, p.name);
     D.saveState();
-    const travelNote = leg && leg.mins ? ` · ${leg.label} from ${lastPlace.zone}` : "";
-    showToast(conflict ? `Added to Day ${uiState.activeDay} (${conflict})` : `Saved ${p.name}${travelNote}`);
+    if (!mergedCount) {
+      const travelNote = leg && leg.mins ? ` · ${leg.label} from ${lastPlace.zone}` : "";
+      showToast(conflict ? `Added to Day ${uiState.activeDay} (${conflict})` : `Saved ${p.name}${travelNote}`);
+    }
   }
 
   function openDetailModal(placeId) {
@@ -976,6 +1015,7 @@
       const dk = D.getActiveDayKey(uiState.activeDay);
       if (!st.days[dk]) st.days[dk] = [];
       st.days[dk].push({ uid: "cust_" + Date.now(), placeId: spot.id, time: "Flexible", dur: T.estimateSuggestedDuration(spot), cost: spot.cost, tip: spot.notes || spot.famous });
+      applyConsecutiveMerge(dk, spot.name);
     }
     D.saveState();
     closeModal("addSpotModal");

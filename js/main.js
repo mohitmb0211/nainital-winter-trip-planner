@@ -57,6 +57,8 @@
       case "set-swap-cat": U.setSwapCat(target.dataset.cat); break;
       case "set-swap-sort": S.swapSort = target.dataset.sort; U.renderSwapList(); break;
       case "sync-day-times": D.syncDayTimings(target.dataset.day); break;
+      case "merge-day-stops": D.mergeDayDuplicates(target.dataset.day); break;
+      case "merge-place-day": D.mergeDayDuplicates(target.dataset.day, target.dataset.id); break;
       case "apply-swap": U.applySwap(target.dataset.id); break;
       case "set-wiki-cat": S.wikiCat = target.dataset.cat; U.renderWikiTab(); break;
       case "quick-add": U.quickAddToActiveDay(target.dataset.id); break;
